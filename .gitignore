@@ -1,0 +1,35 @@
+# Environment & Secrets
+.env
+.env.local
+.env.production
+*.env
+!.env.example
+!frontend/.env.example
+
+# Databases & Local Storage
+*.db
+*.sqlite
+*.sqlite3
+backend/samjhao.db
+backend/storage/
+!backend/storage/.gitkeep
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+
+# Node / Frontend
+frontend/node_modules/
+frontend/dist/
+.tools/
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

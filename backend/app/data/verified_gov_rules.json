@@ -1,0 +1,169 @@
+[
+  {
+    "rule_id": "NSAP-PENSION-EKYC-2026",
+    "scheme_name": "Indira Gandhi National Old Age Pension Scheme (NSAP / Social Security Pension)",
+    "aliases": ["old age pension", "pension payment", "nsap", "ignoaps", "widow pension", "disability pension", "social security pension", "oap", "jeevan pramaan", "life certificate"],
+    "notice_categories": ["Pension Payment Hold", "e-KYC Verification Notice"],
+    "issuing_department": "Department of Social Welfare / Rural Development (NSAP)",
+    "source_name": "National Social Assistance Programme (NSAP) Official Portal & Jeevan Pramaan Guidelines",
+    "official_url": "https://nsap.nic.in/",
+    "secondary_url": "https://jeevanpramaan.gov.in/",
+    "published_date": "2026-01-20",
+    "summary": "Pension disbursements under NSAP and linked state social security schemes are temporarily placed on hold when annual Life Certificate (Jeevan Pramaan) or Aadhaar-based e-KYC verification is pending, or when DBT bank account mapping becomes inactive.",
+    "eligibility_and_rules": [
+      "Pension payment holds due to pending e-KYC require biometric, iris, or face-authentication verification via an authorized Common Service Centre (CSC), Taluk/Block Welfare Office, or Jeevan Pramaan portal.",
+      "Bank account must be Aadhaar-seeded and enabled for Direct Benefit Transfer (DBT) / NPCI mapper.",
+      "Do not pay middlemen; e-KYC and Life Certificate submission at government welfare offices are free or subject only to notified nominal CSC service charges."
+    ],
+    "required_documents": [
+      "Aadhaar Card (original for biometric/OTP e-KYC)",
+      "Pension Sanction Order / Beneficiary ID or Passbook",
+      "Bank Passbook (Aadhaar-seeded DBT account)",
+      "Registered Mobile Number for OTP verification"
+    ],
+    "official_contact_office": "Block Development Office / Taluk Social Welfare Office / Nearest Common Service Centre (CSC / e-Sevai)",
+    "keywords": ["pension", "hold", "e-kyc", "ekyc", "kyc", "life certificate", "jeevan pramaan", "nsap", "old age", "widow", "beneficiary", "dbt"]
+  },
+  {
+    "rule_id": "PMKISAN-DBT-EKYC-2026",
+    "scheme_name": "PM-KISAN Samman Nidhi Yojana",
+    "aliases": ["pm-kisan", "pm kisan", "pmkisan", "kisan samman nidhi", "farmer installment", "land seeding"],
+    "notice_categories": ["Farmer Benefit Hold", "e-KYC Verification Notice"],
+    "issuing_department": "Department of Agriculture & Farmers Welfare",
+    "source_name": "PM-KISAN Official Guidelines & Farmer Corner",
+    "official_url": "https://pmkisan.gov.in/",
+    "secondary_url": "https://agricoop.nic.in/",
+    "published_date": "2026-02-14",
+    "summary": "PM-KISAN installment release requires three mandatory verifications: e-KYC completion, Land Seeding status marked 'Yes', and Aadhaar-Bank Account Seeding (NPCI DBT status active).",
+    "eligibility_and_rules": [
+      "Beneficiaries with pending e-KYC can complete OTP e-KYC on pmkisan.gov.in or biometric e-KYC at a CSC.",
+      "If payment is stopped due to 'Aadhaar Bank Account Not Seeded', the farmer must submit an NPCI Aadhaar seeding consent form at their bank branch or open an IPPB DBT account.",
+      "Land seeding discrepancies must be verified through the Village Administrative Officer / Patwari / District Agriculture Nodal Officer."
+    ],
+    "required_documents": [
+      "Aadhaar Card",
+      "Land Ownership Record (Patta / Chitta / Khatauni / RoR)",
+      "Bank Passbook linked to Aadhaar (NPCI DBT enabled)",
+      "PM-KISAN Registration Number"
+    ],
+    "official_contact_office": "District Agriculture Office / Village Revenue Officer / Common Service Centre (CSC)",
+    "keywords": ["pm-kisan", "pmkisan", "kisan", "farmer", "installment", "land seeding", "e-kyc", "npci", "dbt", "agriculture"]
+  },
+  {
+    "rule_id": "NSP-SCHOLARSHIP-DEFECT-2025",
+    "scheme_name": "National Scholarship Portal (NSP) Schemes",
+    "aliases": ["scholarship", "nsp", "post matric", "pre matric", "merit cum means", "institute nodal officer", "defective application", "otr"],
+    "notice_categories": ["Scholarship Rejection / Defect Notice"],
+    "issuing_department": "Ministry of Electronics & Information Technology / Scholarship Nodal Department",
+    "source_name": "National Scholarship Portal (NSP) Student Verification & OTR Guidelines",
+    "official_url": "https://scholarships.gov.in/",
+    "secondary_url": "https://nsp.gov.in/",
+    "published_date": "2025-12-18",
+    "summary": "Scholarship applications marked 'Defective' or 'Rejected' at Institute/District/State Nodal level usually result from mismatched income/bonafide certificates, unverified One Time Registration (OTR) e-KYC, or Aadhaar-NPCI bank seeding failure.",
+    "eligibility_and_rules": [
+      "If marked 'Defective' by the Institute or District Nodal Officer, the student can log in to scholarships.gov.in and re-upload corrected documents before the re-verification cutoff date.",
+      "If rejected permanently due to eligibility mismatch (e.g., family income ceiling exceeded or attendance below threshold), contact the Institute Nodal Officer immediately for clarification.",
+      "Scholarship disbursement requires an Aadhaar-seeded bank account active on the NPCI mapper."
+    ],
+    "required_documents": [
+      "Bonafide Student Certificate signed by Head of Institution",
+      "Valid Income Certificate issued by Competent Revenue Authority",
+      "Previous Academic Year Marksheet",
+      "Aadhaar Card & OTR ID",
+      "Aadhaar-seeded Bank Passbook"
+    ],
+    "official_contact_office": "College/School Institute Nodal Officer (INO) or District Scholarship Welfare Office",
+    "keywords": ["scholarship", "nsp", "defective", "rejected", "bonafide", "income certificate", "nodal officer", "marksheet", "otr", "student"]
+  },
+  {
+    "rule_id": "NFSA-RATION-EKYC-2025",
+    "scheme_name": "National Food Security Act (NFSA) / Public Distribution System (Ration Card)",
+    "aliases": ["ration card", "nfsa", "pds", "fair price shop", "smart ration card", "aadhaar seeding ration"],
+    "notice_categories": ["Ration Card / PDS Suspension Notice", "e-KYC Verification Notice"],
+    "issuing_department": "Department of Food & Public Distribution / State Civil Supplies",
+    "source_name": "National Food Security Portal (NFSA) Beneficiary Authentication Guidelines",
+    "official_url": "https://nfsa.gov.in/",
+    "secondary_url": "https://www.tnpds.gov.in/",
+    "published_date": "2025-11-02",
+    "summary": "Ration card benefits or specific family member entitlements may be suspended if Aadhaar seeding or biometric e-KYC of listed family members is pending.",
+    "eligibility_and_rules": [
+      "All active members on the ration card must complete biometric authentication via the Fair Price Shop (FPS) e-PoS device or designated Taluk Supply Office.",
+      "For elderly or bedridden members whose fingerprints fail, iris scan or nominee authentication protocols apply through the Civil Supplies Officer."
+    ],
+    "required_documents": [
+      "Original Ration Card / Smart Card",
+      "Aadhaar Cards of all listed family members",
+      "Registered Mobile Number"
+    ],
+    "official_contact_office": "Nearest Fair Price Shop (Ration Shop) / Taluk Civil Supplies Office",
+    "keywords": ["ration", "nfsa", "pds", "fair price shop", "civil supplies", "family member", "e-kyc", "smart card"]
+  },
+  {
+    "rule_id": "MGNREGA-ABPS-WAGE-2025",
+    "scheme_name": "Mahatma Gandhi National Rural Employment Guarantee Act (MGNREGA)",
+    "aliases": ["mgnrega", "nrega", "job card", "abps", "wage payment", "employment guarantee"],
+    "notice_categories": ["Wage Payment Hold / Rejection"],
+    "issuing_department": "Ministry of Rural Development (MGNREGA Division)",
+    "source_name": "MGNREGA Aadhaar Based Payment System (ABPS) Circular",
+    "official_url": "https://nrega.nic.in/",
+    "secondary_url": "https://rural.nic.in/",
+    "published_date": "2025-10-12",
+    "summary": "MGNREGA wage payments fail or remain pending when a worker's Job Card is not seeded with Aadhaar or when their bank account is not mapped for ABPS via NPCI.",
+    "eligibility_and_rules": [
+      "Verify that the worker's name and Aadhaar number match exactly in the Job Card register.",
+      "Submit bank NPCI mapper consent at the bank branch so wages can credit via ABPS."
+    ],
+    "required_documents": [
+      "MGNREGA Job Card",
+      "Aadhaar Card",
+      "Bank Passbook with NPCI/ABPS consent"
+    ],
+    "official_contact_office": "Gram Panchayat Rozgar Sevak / Block Programme Officer (MGNREGA)",
+    "keywords": ["mgnrega", "nrega", "job card", "wage", "abps", "panchayat", "work", "days"]
+  },
+  {
+    "rule_id": "TN-ESEVAI-WELFARE-2026",
+    "scheme_name": "Tamil Nadu Social Security & e-Sevai Citizen Welfare Services",
+    "aliases": ["tnesevai", "e-sevai", "tamil nadu", "kalaignar", "magalir urimai", "oap tn", "taluk office"],
+    "notice_categories": ["State Welfare Verification Notice", "Pension Payment Hold"],
+    "issuing_department": "Tamil Nadu e-Governance Agency (TNeGA) / Revenue Department",
+    "source_name": "Tamil Nadu e-Sevai Citizen Portal Service Directory",
+    "official_url": "https://www.tnesevai.tn.gov.in/",
+    "secondary_url": "https://www.tn.gov.in/",
+    "published_date": "2026-03-05",
+    "summary": "Citizens receiving Tamil Nadu state welfare, pension, or revenue notices can verify application defects and submit supporting certificates through authorized e-Sevai centres or Taluk offices.",
+    "eligibility_and_rules": [
+      "Check application status using the e-Sevai Application ID / CAN number.",
+      "Respond to field verification or document mismatch notices within the stipulated window at the Taluk Office or e-Sevai Centre."
+    ],
+    "required_documents": [
+      "Application Acknowledgement / CAN Number",
+      "Aadhaar Card",
+      "Family Ration Card",
+      "Bank Passbook"
+    ],
+    "official_contact_office": "Nearest Tamil Nadu e-Sevai Centre / Taluk Tahsildar Office",
+    "keywords": ["tnesevai", "e-sevai", "tamil nadu", "taluk", "can", "magalir", "welfare", "tnega"]
+  },
+  {
+    "rule_id": "LEGACY-OFFLINE-PENSION-2023",
+    "scheme_name": "Legacy Physical Pension Verification Circular (Historical Reference)",
+    "aliases": ["manual life certificate", "treasury physical verification"],
+    "notice_categories": ["Legacy Verification Notice"],
+    "issuing_department": "State Treasury & Accounts Department",
+    "source_name": "Legacy Treasury Physical Muster Verification Circular (Archived)",
+    "official_url": "https://nsap.nic.in/",
+    "secondary_url": "",
+    "published_date": "2023-04-10",
+    "summary": "Older physical treasury muster-roll verification rules prior to unified digital Jeevan Pramaan / biometric e-KYC integration.",
+    "eligibility_and_rules": [
+      "Legacy physical verification forms may have been superseded by digital biometric e-KYC."
+    ],
+    "required_documents": [
+      "Pension Book",
+      "Signed Gazette Verification Form"
+    ],
+    "official_contact_office": "District Treasury Office",
+    "keywords": ["legacy", "muster", "treasury", "physical", "archived"]
+  }
+]
