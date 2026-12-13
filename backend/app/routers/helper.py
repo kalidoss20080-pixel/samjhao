@@ -5,11 +5,11 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models import NoticeCase, OfflineSyncRecord, User
+from app.models import ActionStep, NoticeCase, OfflineSyncRecord, User
 from app.schemas import HelperReviewRequest
-from app.security import record_audit_log, require_roles
+from app.security import mask_sensitive_text, record_audit_log, require_roles
 from app.services.case_pipeline import add_timeline_event, serialize_case
-from app.services.explanation_service import generate_full_explanations
+from app.services.explanation_service import generate_action_plan_steps, generate_full_explanations
 from app.services.sms_service import send_case_sms_notification
 
 router = APIRouter(prefix="/api/helper", tags=["Helper Verification"])
@@ -43,7 +43,8 @@ def get_helper_case_detail(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_roles("helper", "admin")),
 ):
-    case_obj = db.query(NoticeCase).filter(NoticeCase.case_id == case_id).first()
+    clean_id = case_id.strip().upper()
+    case_obj = db.query(NoticeCase).filter(NoticeCase.case_id == clean_id).first()
     if not case_obj:
         raise HTTPException(status_code=404, detail="Case not found.")
     return serialize_case(case_obj, include_full_details=True)
@@ -71,27 +72,33 @@ def _apply_helper_review(
 
     changes = []
     if payload.corrected_scheme_name:
-        case_obj.scheme_name = payload.corrected_scheme_name
+        safe_scheme, _ = mask_sensitive_text(payload.corrected_scheme_name)
+        case_obj.scheme_name = safe_scheme
         changes.append("scheme_name")
     if payload.corrected_notice_category:
-        case_obj.notice_category = payload.corrected_notice_category
+        safe_cat, _ = mask_sensitive_text(payload.corrected_notice_category)
+        case_obj.notice_category = safe_cat
         changes.append("notice_category")
     if payload.corrected_reason:
-        case_obj.hold_or_rejection_reason = payload.corrected_reason
+        safe_reason, _ = mask_sensitive_text(payload.corrected_reason)
+        case_obj.hold_or_rejection_reason = safe_reason
         changes.append("reason")
     if payload.corrected_recommended_action:
-        case_obj.recommended_action = payload.corrected_recommended_action
+        safe_action, _ = mask_sensitive_text(payload.corrected_recommended_action)
+        case_obj.recommended_action = safe_action
         changes.append("recommended_action")
     if payload.corrected_deadline_text:
-        case_obj.deadline_text = payload.corrected_deadline_text
+        safe_deadline, _ = mask_sensitive_text(payload.corrected_deadline_text)
+        case_obj.deadline_text = safe_deadline
         changes.append("deadline")
     if payload.corrected_required_documents is not None:
         case_obj.required_documents_json = json.dumps(payload.corrected_required_documents)
         changes.append("required_documents")
 
+    safe_comments, _ = mask_sensitive_text(payload.helper_comments or "")
     case_obj.human_reviewed = True
     case_obj.reviewer_id = helper.id
-    case_obj.helper_comments = payload.helper_comments
+    case_obj.helper_comments = safe_comments
     case_obj.review_decision = payload.decision
 
     if payload.new_status:
@@ -124,8 +131,29 @@ def _apply_helper_review(
             preferred_language=case_obj.preferred_language,
             allow_external_llm=False,
         )
-        updated_expl["helper_verified_note"] = payload.helper_comments
+        updated_expl["helper_verified_note"] = safe_comments
         case_obj.explanation_json = json.dumps(updated_expl)
+
+        # Keep action plan aligned with helper corrections
+        new_steps = generate_action_plan_steps(analysis_snapshot)
+        existing_completed = {s.step_order: (s.completed, s.completed_at) for s in case_obj.actions}
+        db.query(ActionStep).filter(ActionStep.case_db_id == case_obj.id).delete()
+        for step in new_steps:
+            was_done, done_at = existing_completed.get(step["step_order"], (False, None))
+            db.add(
+                ActionStep(
+                    case_db_id=case_obj.id,
+                    step_order=step["step_order"],
+                    title=step["title"],
+                    description=step["description"],
+                    required_documents_json=json.dumps(step["required_documents"]),
+                    source_reference=step["source_reference"],
+                    priority=step["priority"],
+                    deadline_text=step["deadline_text"],
+                    completed=was_done,
+                    completed_at=done_at,
+                )
+            )
 
     add_timeline_event(
         db,
@@ -187,7 +215,8 @@ def review_case(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_roles("helper", "admin")),
 ):
-    case_obj = db.query(NoticeCase).filter(NoticeCase.case_id == case_id).first()
+    clean_id = case_id.strip().upper()
+    case_obj = db.query(NoticeCase).filter(NoticeCase.case_id == clean_id).first()
     if not case_obj:
         raise HTTPException(status_code=404, detail="Case not found.")
     return _apply_helper_review(db, case_obj, payload, current_user)
@@ -202,12 +231,19 @@ def sync_offline_queue(
     """Idempotent offline helper queue synchronization."""
     results = []
     for item in items:
-        cid = item.get("case_id")
+        cid = str(item.get("case_id") or "").strip().upper()
+        if not cid or "review" not in item or not isinstance(item["review"], dict):
+            results.append({"case_id": cid or None, "status": "invalid_payload"})
+            continue
         case_obj = db.query(NoticeCase).filter(NoticeCase.case_id == cid).first()
         if not case_obj:
             results.append({"case_id": cid, "status": "not_found"})
             continue
-        review_req = HelperReviewRequest(**item["review"])
+        try:
+            review_req = HelperReviewRequest(**item["review"])
+        except Exception as exc:
+            results.append({"case_id": cid, "status": "invalid_review", "detail": str(exc)})
+            continue
         res = _apply_helper_review(db, case_obj, review_req, current_user)
         results.append(
             {

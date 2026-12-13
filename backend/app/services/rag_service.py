@@ -46,10 +46,23 @@ class OfficialRuleRAG:
 
     @staticmethod
     def _tokenize(text: str) -> list[str]:
-        tokens = re.findall(r"[a-z0-9]{2,}", text.lower())
+        tokens = re.findall(r"[a-z0-9]{2,}|[\u0900-\u097F\u0B00-\u0B7F\u0B80-\u0BFF]{2,}", text.lower())
         # Add simple bigrams for stronger phrase matching like "e kyc", "old age", "ration card"
         bigrams = [f"{tokens[i]}_{tokens[i+1]}" for i in range(len(tokens) - 1)]
         return tokens + bigrams
+
+    @staticmethod
+    def _keyword_matches(keyword: str, query_lower: str) -> bool:
+        kw = keyword.lower().strip()
+        if not kw:
+            return False
+        # Require word/token boundaries (Latin + Indic blocks) so short terms like "can" never match "cancel"
+        return bool(
+            re.search(
+                rf"(?<![a-z0-9\u0900-\u097F\u0B00-\u0B7F\u0B80-\u0BFF]){re.escape(kw)}(?![a-z0-9\u0900-\u097F\u0B00-\u0B7F\u0B80-\u0BFF])",
+                query_lower,
+            )
+        )
 
     def _fit_tfidf(self, docs: list[str]) -> np.ndarray:
         tokenized = [self._tokenize(d) for d in docs]
@@ -172,11 +185,16 @@ class OfficialRuleRAG:
             if idx < 0 or idx >= len(self.rules):
                 continue
             rule = self.rules[idx]
-            # Hybrid keyword overlap boost (bounded) to strengthen exact scheme/alias hits
+            # Hybrid keyword overlap boost (bounded, word-boundary safe)
             keywords = rule.get("keywords", []) + rule.get("aliases", [])
-            hits = sum(1 for kw in keywords if kw.lower() in q_lower)
-            keyword_bonus = min(0.28, hits * 0.07)
-            combined_score = min(0.98, float(raw_score) + keyword_bonus)
+            hits = sum(1 for kw in keywords if self._keyword_matches(kw, q_lower))
+            keyword_bonus = min(0.35, hits * 0.10)
+            raw_val = float(raw_score)
+            # Prevent a single generic keyword from falsely qualifying an unrelated text
+            if raw_val < 0.06 and hits < 2:
+                combined_score = raw_val
+            else:
+                combined_score = min(0.98, raw_val + keyword_bonus)
 
             outdated, age_days = self._is_outdated(rule.get("published_date", ""))
             candidates.append(

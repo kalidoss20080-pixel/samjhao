@@ -1,6 +1,7 @@
 from datetime import datetime
-from typing import Any, Optional
-from pydantic import BaseModel, Field
+import re
+from typing import Any, Literal, Optional
+from pydantic import BaseModel, Field, field_validator
 
 
 class LoginRequest(BaseModel):
@@ -11,10 +12,28 @@ class LoginRequest(BaseModel):
 class RegisterRequest(BaseModel):
     username: str = Field(min_length=3, max_length=64)
     email: str
-    full_name: str
-    password: str = Field(min_length=6)
+    full_name: str = Field(min_length=2, max_length=128)
+    password: str = Field(min_length=6, max_length=128)
     preferred_language: str = "en"
     phone: Optional[str] = None
+
+    @field_validator("username")
+    @classmethod
+    def validate_username(cls, v: str) -> str:
+        clean = v.strip()
+        if not re.fullmatch(r"[A-Za-z0-9_.-]{3,64}", clean):
+            raise ValueError(
+                "Username must be 3-64 characters using letters, numbers, '.', '_' or '-'."
+            )
+        return clean
+
+    @field_validator("email")
+    @classmethod
+    def validate_email(cls, v: str) -> str:
+        clean = v.strip().lower()
+        if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", clean):
+            raise ValueError("Please enter a valid email address.")
+        return clean
 
 
 class TokenResponse(BaseModel):
@@ -48,7 +67,7 @@ class ReplySubmitDemoRequest(BaseModel):
 
 
 class HelperReviewRequest(BaseModel):
-    decision: str  # approved, corrected, rejected, escalated
+    decision: Literal["approved", "corrected", "rejected", "escalated"]
     helper_comments: str = ""
     corrected_scheme_name: Optional[str] = None
     corrected_notice_category: Optional[str] = None

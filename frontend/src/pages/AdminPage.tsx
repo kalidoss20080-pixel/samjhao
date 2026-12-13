@@ -11,25 +11,40 @@ export const AdminPage: React.FC = () => {
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
   const [ragSources, setRagSources] = useState<any[]>([]);
   const [retentionInput, setRetentionInput] = useState('7');
+  const [loading, setLoading] = useState(true);
   const [msg, setMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const loadData = async () => {
-    apiRequest('/api/admin/public-config').then(setPublicConfig).catch(() => {});
-    apiRequest<{ sources: any[] }>('/api/admin/rag-sources')
-      .then((res) => setRagSources(res.sources || []))
-      .catch(() => {});
-
-    if (user && (user.role === 'admin' || user.role === 'helper')) {
-      apiRequest<any[]>('/api/admin/settings')
-        .then((rows) => {
-          setSettingsList(rows);
-          const ret = rows.find((r) => r.key === 'file_retention_days');
-          if (ret) setRetentionInput(ret.value);
-        })
-        .catch(() => {});
-      apiRequest<any[]>('/api/admin/audit-logs').then(setAuditLogs).catch(() => {});
+    setLoading(true);
+    setError(null);
+    const errors: string[] = [];
+    await Promise.all([
+      apiRequest('/api/admin/public-config')
+        .then(setPublicConfig)
+        .catch((e) => errors.push(e.message)),
+      apiRequest<{ sources: any[] }>('/api/admin/rag-sources')
+        .then((res) => setRagSources(res.sources || []))
+        .catch((e) => errors.push(e.message)),
+      ...(user && (user.role === 'admin' || user.role === 'helper')
+        ? [
+            apiRequest<any[]>('/api/admin/settings')
+              .then((rows) => {
+                setSettingsList(rows);
+                const ret = rows.find((r) => r.key === 'file_retention_days');
+                if (ret) setRetentionInput(ret.value);
+              })
+              .catch((e) => errors.push(e.message)),
+            apiRequest<any[]>('/api/admin/audit-logs')
+              .then(setAuditLogs)
+              .catch((e) => errors.push(e.message)),
+          ]
+        : []),
+    ]);
+    if (errors.length > 0) {
+      setError(errors[0]);
     }
+    setLoading(false);
   };
 
   useEffect(() => {
@@ -39,12 +54,17 @@ export const AdminPage: React.FC = () => {
   const updateRetention = async () => {
     setMsg(null);
     setError(null);
+    const parsedDays = Number(retentionInput);
+    if (!Number.isInteger(parsedDays) || parsedDays < 1 || parsedDays > 90) {
+      setError('Retention days must be a whole number between 1 and 90.');
+      return;
+    }
     try {
       await apiRequest('/api/admin/settings/file_retention_days', {
         method: 'PUT',
-        body: JSON.stringify({ value: retentionInput }),
+        body: JSON.stringify({ value: String(parsedDays) }),
       });
-      setMsg(`Updated file retention policy to ${retentionInput} days.`);
+      setMsg(`Updated file retention policy to ${parsedDays} days.`);
       loadData();
     } catch (e: any) {
       setError(e.message);
@@ -86,8 +106,18 @@ export const AdminPage: React.FC = () => {
         )}
       </div>
 
+      {loading && (
+        <div className="rounded-xl bg-white border border-slate-200 p-4 text-sm text-slate-500">
+          Loading governance configuration and RAG knowledge base...
+        </div>
+      )}
       {msg && <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-3 text-sm font-bold text-emerald-800">{msg}</div>}
       {error && <div className="rounded-xl bg-red-50 border border-red-200 p-3 text-sm font-bold text-red-700">{error}</div>}
+      {user && user.role === 'citizen' && (
+        <div className="rounded-xl bg-amber-50 border border-amber-200 p-3 text-xs font-semibold text-amber-900">
+          You are signed in as a Citizen. Retention controls and masked audit logs require an Admin or Helper account.
+        </div>
+      )}
 
       {/* System Runtime Info */}
       {publicConfig && (

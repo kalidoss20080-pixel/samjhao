@@ -23,6 +23,7 @@ from app.security import (
     get_optional_user,
     log_safe_error,
     record_audit_log,
+    sanitize_header_filename,
     verify_case_access_token,
 )
 from app.services.case_pipeline import (
@@ -42,9 +43,10 @@ MAX_FILE_BYTES = 10 * 1024 * 1024  # 10 MB
 
 
 def _get_case_or_404(db: Session, case_id: str) -> NoticeCase:
-    case_obj = db.query(NoticeCase).filter(NoticeCase.case_id == case_id).first()
+    clean_id = (case_id or "").strip().upper()
+    case_obj = db.query(NoticeCase).filter(NoticeCase.case_id == clean_id).first()
     if not case_obj:
-        raise HTTPException(status_code=404, detail=f"Case '{case_id}' not found.")
+        raise HTTPException(status_code=404, detail=f"Case '{clean_id}' not found.")
     return case_obj
 
 
@@ -117,6 +119,8 @@ async def upload_notice_file(
             file_mime_type=file.content_type,
             request_human_help=request_human_help,
         )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     except Exception as exc:
         log_safe_error(logger, "upload_notice_file failed", exc)
         raise HTTPException(
@@ -263,7 +267,7 @@ def get_case_document(
     data = read_notice_file_bytes(case_obj.stored_file_path)
     if data is None:
         raise HTTPException(status_code=404, detail="File no longer exists on storage.")
-    filename = case_obj.original_filename or "notice_document"
+    filename = sanitize_header_filename(case_obj.original_filename, "notice_document")
     media_type = case_obj.file_mime_type or "application/octet-stream"
     return Response(
         content=data,
@@ -541,8 +545,15 @@ def download_reply_pdf(
 
 
 @router.get("/{case_id}/sms")
-def get_case_sms(case_id: str, db: Session = Depends(get_db)):
+def get_case_sms(
+    case_id: str,
+    x_case_token: Optional[str] = Header(None, alias="X-Case-Token"),
+    case_token: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: Optional[User] = Depends(get_optional_user),
+):
     case_obj = _get_case_or_404(db, case_id)
+    _assert_case_access(case_obj, current_user, x_case_token or case_token)
     logs = (
         db.query(SmsNotification)
         .filter(SmsNotification.case_db_id == case_obj.id)

@@ -2,7 +2,35 @@ from io import BytesIO
 from pathlib import Path
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.units import mm
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen import canvas
+
+
+def _resolve_fonts() -> tuple[str, str, str]:
+    """Registers a Unicode TTF font if available on Windows/Linux; otherwise returns standard Helvetica."""
+    candidates = [
+        ("UnicodeSans", r"C:\Windows\Fonts\Nirmala.ttf"),
+        ("UnicodeSans", r"C:\Windows\Fonts\arial.ttf"),
+        ("UnicodeSans", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"),
+        ("UnicodeSans", "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf"),
+    ]
+    for font_name, path_str in candidates:
+        if Path(path_str).exists():
+            try:
+                if font_name not in pdfmetrics.getRegisteredFontNames():
+                    pdfmetrics.registerFont(TTFont(font_name, path_str))
+                return font_name, font_name, font_name
+            except Exception:
+                continue
+    return "Helvetica", "Helvetica-Bold", "Helvetica-Oblique"
+
+
+def _safe_pdf_text(text: str, font_name: str) -> str:
+    if font_name != "Helvetica":
+        return text
+    # Avoid black boxes in Helvetica if non-Latin1 characters appear when no TTF font is installed
+    return text.encode("latin-1", errors="replace").decode("latin-1")
 
 
 def generate_reply_pdf(
@@ -16,15 +44,16 @@ def generate_reply_pdf(
     buffer = BytesIO()
     c = canvas.Canvas(buffer, pagesize=A4)
     width, height = A4
+    font_regular, font_bold, font_italic = _resolve_fonts()
 
     # Header bar
     c.setFillColorRGB(0.07, 0.22, 0.42)
     c.rect(0, height - 28 * mm, width, 28 * mm, fill=1, stroke=0)
 
     c.setFillColorRGB(1, 1, 1)
-    c.setFont("Helvetica-Bold", 16)
+    c.setFont(font_bold, 16)
     c.drawString(18 * mm, height - 13 * mm, "SAMJHAO - Citizen Response Draft")
-    c.setFont("Helvetica", 9.5)
+    c.setFont(font_regular, 9.5)
     c.drawString(
         18 * mm,
         height - 20 * mm,
@@ -33,7 +62,7 @@ def generate_reply_pdf(
 
     if demo_mode:
         c.setFillColorRGB(0.85, 0.25, 0.12)
-        c.setFont("Helvetica-Bold", 9)
+        c.setFont(font_bold, 9)
         banner = "DEMO MODE: Simulated Citizen Reply Document (Not filed to an external government portal)"
         if demo_ref:
             banner += f" | Demo Ref: {demo_ref}"
@@ -41,11 +70,11 @@ def generate_reply_pdf(
 
     c.setFillColorRGB(0.1, 0.1, 0.12)
     y = height - 48 * mm
-    c.setFont("Helvetica-Bold", 11)
-    c.drawString(18 * mm, y, f"Subject: {subject[:90]}")
+    c.setFont(font_bold, 11)
+    c.drawString(18 * mm, y, _safe_pdf_text(f"Subject: {subject[:90]}", font_regular))
     y -= 10 * mm
 
-    c.setFont("Helvetica", 10.5)
+    c.setFont(font_regular, 10.5)
     max_chars = 88
     for paragraph in draft_text.splitlines():
         if not paragraph.strip():
@@ -59,8 +88,8 @@ def generate_reply_pdf(
                 if y < 22 * mm:
                     c.showPage()
                     y = height - 22 * mm
-                    c.setFont("Helvetica", 10.5)
-                c.drawString(18 * mm, y, line)
+                    c.setFont(font_regular, 10.5)
+                c.drawString(18 * mm, y, _safe_pdf_text(line, font_regular))
                 y -= 5.5 * mm
                 line = w
             else:
@@ -69,13 +98,13 @@ def generate_reply_pdf(
             if y < 22 * mm:
                 c.showPage()
                 y = height - 22 * mm
-                c.setFont("Helvetica", 10.5)
-            c.drawString(18 * mm, y, line)
+                c.setFont(font_regular, 10.5)
+            c.drawString(18 * mm, y, _safe_pdf_text(line, font_regular))
             y -= 5.5 * mm
 
     # Footer
     c.setFillColorRGB(0.45, 0.45, 0.5)
-    c.setFont("Helvetica-Oblique", 8.5)
+    c.setFont(font_italic, 8.5)
     c.drawString(
         18 * mm,
         12 * mm,

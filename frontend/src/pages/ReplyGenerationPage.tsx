@@ -24,6 +24,7 @@ export const ReplyGenerationPage: React.FC = () => {
   const [approved, setApproved] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [demoResult, setDemoResult] = useState<{
     demo_submission_ref: string;
     disclaimer: string;
@@ -54,10 +55,11 @@ export const ReplyGenerationPage: React.FC = () => {
       .finally(() => setLoading(false));
   }, [caseId]);
 
-  const handleSaveDraft = async () => {
-    if (!caseId) return;
+  const handleSaveDraft = async (): Promise<boolean> => {
+    if (!caseId) return false;
     setSaving(true);
     setStatusMsg(null);
+    setError(null);
     try {
       const updated = await apiRequest<NoticeCase>(`/api/cases/${caseId}/reply`, {
         method: 'PUT',
@@ -65,8 +67,10 @@ export const ReplyGenerationPage: React.FC = () => {
       });
       setNotice(updated);
       setStatusMsg('Reply draft saved successfully.');
+      return true;
     } catch (e: any) {
       setError(e.message);
+      return false;
     } finally {
       setSaving(false);
     }
@@ -79,8 +83,10 @@ export const ReplyGenerationPage: React.FC = () => {
       return;
     }
     setError(null);
-    await handleSaveDraft();
+    setSubmitting(true);
     try {
+      const saved = await handleSaveDraft();
+      if (!saved) return;
       const res = await apiRequest<{
         demo_submission_ref: string;
         disclaimer: string;
@@ -96,6 +102,8 @@ export const ReplyGenerationPage: React.FC = () => {
       });
     } catch (e: any) {
       setError(e.message);
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -106,13 +114,21 @@ export const ReplyGenerationPage: React.FC = () => {
       setStatusMsg('Speech dictation is unavailable in this browser; please edit text directly.');
       return;
     }
-    const rec = new SpeechRecognition();
-    rec.lang = 'en-IN';
-    rec.onresult = (ev: any) => {
-      const spoken = ev.results[0][0].transcript;
-      setDraftText((prev) => `${prev}\n\nAdditional Citizen Note: ${spoken}`);
-    };
-    rec.start();
+    const langMap = { ta: 'ta-IN', hi: 'hi-IN', or: 'or-IN', en: 'en-IN' };
+    try {
+      const rec = new SpeechRecognition();
+      rec.lang = langMap[preferredLang] || 'en-IN';
+      rec.onresult = (ev: any) => {
+        const spoken = ev.results[0][0].transcript;
+        setDraftText((prev) => `${prev}\n\nAdditional Citizen Note: ${spoken}`);
+      };
+      rec.onerror = () => {
+        setStatusMsg('Could not capture voice note. Please edit the text box directly.');
+      };
+      rec.start();
+    } catch {
+      setStatusMsg('Voice dictation could not start in this browser.');
+    }
   };
 
   const handleDownloadPdf = async () => {
@@ -270,11 +286,11 @@ export const ReplyGenerationPage: React.FC = () => {
           <button
             type="button"
             onClick={handleSubmitDemo}
-            disabled={!approved}
+            disabled={!approved || submitting || saving}
             className="inline-flex items-center gap-2 rounded-xl bg-saffron-600 px-6 py-3 text-sm font-extrabold text-white shadow hover:bg-saffron-500 disabled:opacity-50"
           >
             <Send className="h-4 w-4" />
-            <span>Submit Reply (DEMO MODE)</span>
+            <span>{submitting ? 'Submitting...' : 'Submit Reply (DEMO MODE)'}</span>
           </button>
         </div>
       </div>

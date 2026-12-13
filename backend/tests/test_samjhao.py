@@ -263,3 +263,117 @@ def test_production_guards_and_guest_case_token():
     with pytest.raises(RuntimeError):
         prod_bad.validate_production_settings()
 
+
+def test_rag_substring_trap_and_indic_matching():
+    rag = get_rag_engine()
+    trap = rag.retrieve("Your private gym membership was cancelled after 5 days because you cannot attend.")
+    assert trap["verification_status"] == "unavailable"
+    assert trap["matched_rules"] == []
+
+    tamil = rag.retrieve("உங்கள் முதியோர் ஓய்வூதியம் e-KYC சரிபார்ப்பு நிலுவையில் உள்ளது.")
+    assert tamil["verification_status"] == "verified"
+    assert tamil["matched_rules"][0]["rule_id"] == "NSAP-PENSION-EKYC-2026"
+
+
+def test_entity_extraction_avoids_false_positives():
+    from app.services.notice_analyzer import analyze_notice
+
+    res = analyze_notice(
+        raw_text="Dear sir, the candidate application is valid for review under local circular.",
+        ocr_confidence=0.92,
+        ocr_engine="direct_text_manual",
+    )
+    assert res["application_number"] == "Unconfirmed"
+    assert res["beneficiary_name"] == "Unconfirmed"
+
+
+def test_blank_and_corrupt_uploads_handled_safely(client, tmp_path):
+    from PIL import Image
+
+    # 1. Blank image must not fabricate scheme details
+    blank_path = tmp_path / "blank.png"
+    Image.new("RGB", (400, 200), color=(255, 255, 255)).save(blank_path)
+    with open(blank_path, "rb") as f:
+        r_blank = client.post(
+            "/api/cases/upload",
+            data={"preferred_language": "en", "source_type": "upload", "consent_given": "true"},
+            files={"file": ("blank.png", f, "image/png")},
+        )
+    assert r_blank.status_code == 200
+    body = r_blank.json()
+    assert body["notice_category"] == "Unreadable / Unclear Notice"
+    assert body["scheme_name"] == "Unconfirmed Scheme"
+    assert body["rule_verification_status"] == "unavailable"
+    assert body["escalation_triggered"] is True
+    assert "could not reliably read text" in body["explanations"]["simplified_english"]["sections"][0]["content"]
+
+    # 2. Corrupt image returns 422 cleanly (not 500)
+    r_corrupt = client.post(
+        "/api/cases/upload",
+        data={"preferred_language": "en", "source_type": "upload", "consent_given": "true"},
+        files={"file": ("corrupt.png", b"not-a-real-png-file", "image/png")},
+    )
+    assert r_corrupt.status_code == 422
+
+    # 3. Corrupt PDF returns 422 cleanly (not 500)
+    r_pdf = client.post(
+        "/api/cases/upload",
+        data={"preferred_language": "en", "source_type": "upload", "consent_given": "true"},
+        files={"file": ("bad.pdf", b"%PDF-corrupt-bytes", "application/pdf")},
+    )
+    assert r_pdf.status_code == 422
+
+
+def test_security_sms_isolation_and_admin_validation(client):
+    import uuid
+
+    uname = f"sec_{uuid.uuid4().hex[:6]}"
+    # Invalid email rejected
+    bad_reg = client.post(
+        "/api/auth/register",
+        json={
+            "username": uname,
+            "email": "not-an-email",
+            "full_name": "Bad Email User",
+            "password": "Password123!",
+        },
+    )
+    assert bad_reg.status_code == 422
+
+    reg = client.post(
+        "/api/auth/register",
+        json={
+            "username": uname,
+            "email": f"{uname}@example.com",
+            "full_name": "Sec User",
+            "password": "Password123!",
+        },
+    )
+    assert reg.status_code == 200
+    tok = reg.json()["access_token"]
+
+    c_res = client.post(
+        "/api/cases/text",
+        headers={"Authorization": f"Bearer {tok}"},
+        json={
+            "notice_text": "PM-KISAN installment hold due to NPCI Aadhaar seeding pending.",
+            "preferred_language": "hi",
+            "consent_given": True,
+        },
+    )
+    cid = c_res.json()["case_id"]
+
+    # Unauthenticated cannot read /sms for citizen-owned case
+    sms_anon = client.get(f"/api/cases/{cid}/sms")
+    assert sms_anon.status_code == 403
+
+    # Admin invalid retention setting rejected
+    adm = client.post("/api/auth/login", json={"username": "admin", "password": "Admin@123"})
+    adm_tok = adm.json()["access_token"]
+    bad_setting = client.put(
+        "/api/admin/settings/file_retention_days",
+        headers={"Authorization": f"Bearer {adm_tok}"},
+        json={"value": "abc"},
+    )
+    assert bad_setting.status_code == 400
+

@@ -22,7 +22,7 @@
       "Registered Mobile Number for OTP verification"
     ],
     "official_contact_office": "Block Development Office / Taluk Social Welfare Office / Nearest Common Service Centre (CSC / e-Sevai)",
-    "keywords": ["pension", "hold", "e-kyc", "ekyc", "kyc", "life certificate", "jeevan pramaan", "nsap", "old age", "widow", "beneficiary", "dbt"]
+    "keywords": ["pension", "hold", "e-kyc", "ekyc", "kyc", "life certificate", "jeevan pramaan", "nsap", "old age", "widow", "beneficiary", "dbt", "ஓய்வூதியம்", "முதியோர்", "पेंशन", "ପେନସନ"]
   },
   {
     "rule_id": "PMKISAN-DBT-EKYC-2026",
@@ -47,7 +47,7 @@
       "PM-KISAN Registration Number"
     ],
     "official_contact_office": "District Agriculture Office / Village Revenue Officer / Common Service Centre (CSC)",
-    "keywords": ["pm-kisan", "pmkisan", "kisan", "farmer", "installment", "land seeding", "e-kyc", "npci", "dbt", "agriculture"]
+    "keywords": ["pm-kisan", "pmkisan", "kisan", "farmer", "installment", "land seeding", "e-kyc", "npci", "dbt", "agriculture", "விவசாயி", "किसान", "କୃଷକ"]
   },
   {
     "rule_id": "NSP-SCHOLARSHIP-DEFECT-2025",
@@ -73,7 +73,7 @@
       "Aadhaar-seeded Bank Passbook"
     ],
     "official_contact_office": "College/School Institute Nodal Officer (INO) or District Scholarship Welfare Office",
-    "keywords": ["scholarship", "nsp", "defective", "rejected", "bonafide", "income certificate", "nodal officer", "marksheet", "otr", "student"]
+    "keywords": ["scholarship", "nsp", "defective", "rejected", "bonafide", "income certificate", "nodal officer", "marksheet", "otr", "student", "உதவித்தொகை", "छात्रवृत्ति", "ଛାତ୍ରବୃତ୍ତି"]
   },
   {
     "rule_id": "NFSA-RATION-EKYC-2025",
@@ -96,7 +96,7 @@
       "Registered Mobile Number"
     ],
     "official_contact_office": "Nearest Fair Price Shop (Ration Shop) / Taluk Civil Supplies Office",
-    "keywords": ["ration", "nfsa", "pds", "fair price shop", "civil supplies", "family member", "e-kyc", "smart card"]
+    "keywords": ["ration", "nfsa", "pds", "fair price shop", "civil supplies", "family member", "e-kyc", "smart card", "ரேஷன்", "राशन", "ରାସନ"]
   },
   {
     "rule_id": "MGNREGA-ABPS-WAGE-2025",
@@ -119,7 +119,7 @@
       "Bank Passbook with NPCI/ABPS consent"
     ],
     "official_contact_office": "Gram Panchayat Rozgar Sevak / Block Programme Officer (MGNREGA)",
-    "keywords": ["mgnrega", "nrega", "job card", "wage", "abps", "panchayat", "work", "days"]
+    "keywords": ["mgnrega", "nrega", "job card", "wage", "abps", "panchayat", "work", "days", "मनरेगा", "ମନରେଗା"]
   },
   {
     "rule_id": "TN-ESEVAI-WELFARE-2026",

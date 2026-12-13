@@ -40,14 +40,17 @@ interface TrackResponse {
 
 export const CaseTrackingPage: React.FC = () => {
   const { caseId: routeCaseId } = useParams<{ caseId: string }>();
-  const [queryId, setQueryId] = useState(routeCaseId || 'SAM-2026-0001');
+  const [queryId, setQueryId] = useState(routeCaseId || '');
   const [data, setData] = useState<TrackResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const fetchTrack = async (cid: string) => {
     const clean = cid.trim().toUpperCase();
-    if (!clean) return;
+    if (!clean) {
+      setError('Please enter a valid SAMJHAO Case ID (e.g., SAM-2026-0001).');
+      return;
+    }
     setLoading(true);
     setError(null);
     try {
@@ -62,10 +65,13 @@ export const CaseTrackingPage: React.FC = () => {
   };
 
   useEffect(() => {
-    fetchTrack(routeCaseId || 'SAM-2026-0001');
+    if (routeCaseId) {
+      setQueryId(routeCaseId);
+      fetchTrack(routeCaseId);
+    }
   }, [routeCaseId]);
 
-  const activeIndex = data ? STATUS_STEPS.indexOf(data.status) : -1;
+  const timelineStatuses = new Set(data ? data.timeline.map((ev) => ev.status) : []);
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-8 space-y-6">
@@ -135,9 +141,9 @@ export const CaseTrackingPage: React.FC = () => {
 
             {/* 7-Stage Status Bar */}
             <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2 pt-2">
-              {STATUS_STEPS.map((st, idx) => {
-                const reached = activeIndex >= idx || data.status === st;
+              {STATUS_STEPS.map((st) => {
                 const current = data.status === st;
+                const reached = current || timelineStatuses.has(st);
                 return (
                   <div
                     key={st}

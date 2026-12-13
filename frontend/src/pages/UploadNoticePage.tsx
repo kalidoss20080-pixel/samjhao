@@ -13,7 +13,7 @@ import {
   Lock,
   Trash2,
 } from 'lucide-react';
-import { apiRequest, getApiUrl, saveCaseAccessToken } from '../api/client';
+import { apiRequest, getApiUrl, saveCaseAccessToken, saveGuestCaseSummary } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { LanguageCode, NoticeCase, SampleNotice } from '../types';
 
@@ -58,12 +58,34 @@ export const UploadNoticePage: React.FC = () => {
   const streamRef = useRef<MediaStream | null>(null);
 
   const [error, setError] = useState<string | null>(null);
+  const [samplesError, setSamplesError] = useState<string | null>(null);
   const [stageIndex, setStageIndex] = useState(0);
+
+  const stopCameraStream = () => {
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((t) => t.stop());
+      streamRef.current = null;
+    }
+    setCameraActive(false);
+  };
+
+  useEffect(() => {
+    const paramMode = searchParams.get('mode') as InputMode | null;
+    if (paramMode && ['upload', 'camera', 'sms', 'manual'].includes(paramMode)) {
+      setMode(paramMode);
+      if (paramMode !== 'camera') {
+        stopCameraStream();
+      }
+    }
+  }, [searchParams]);
 
   useEffect(() => {
     apiRequest<{ samples: SampleNotice[] }>('/api/samples')
-      .then((res) => setSamples(res.samples || []))
-      .catch(() => {});
+      .then((res) => {
+        setSamples(res.samples || []);
+        setSamplesError(null);
+      })
+      .catch((e) => setSamplesError(e.message || 'Demo samples are currently unavailable.'));
     return () => {
       if (streamRef.current) {
         streamRef.current.getTracks().forEach((t) => t.stop());
@@ -71,8 +93,25 @@ export const UploadNoticePage: React.FC = () => {
     };
   }, []);
 
+  useEffect(() => {
+    return () => {
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+    };
+  }, [previewUrl]);
+
   const handleFileChange = (file: File | null) => {
     setError(null);
+    if (file) {
+      const ext = file.name.split('.').pop()?.toLowerCase() || '';
+      if (!['jpg', 'jpeg', 'png', 'webp', 'pdf'].includes(ext)) {
+        setError('Unsupported file type. Please choose a JPG, PNG, WEBP, or PDF file.');
+        return;
+      }
+      if (file.size > 10 * 1024 * 1024) {
+        setError('File size exceeds the 10 MB limit. Please upload a smaller image or PDF.');
+        return;
+      }
+    }
     setSelectedFile(file);
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     if (file && file.type.startsWith('image/')) {
@@ -86,13 +125,18 @@ export const UploadNoticePage: React.FC = () => {
     setError(null);
     try {
       const resp = await fetch(getApiUrl('/api/samples/demo-pension-image'));
+      const contentType = (resp.headers.get('content-type') || '').toLowerCase();
+      if (!resp.ok || !contentType.startsWith('image/')) {
+        throw new Error('Demo pension image endpoint did not return a valid image. Please check backend connection.');
+      }
       const blob = await resp.blob();
       const file = new File([blob], 'synthetic_pension_hold_notice.png', { type: 'image/png' });
+      stopCameraStream();
       setMode('upload');
       handleFileChange(file);
       setPreferredLang('ta');
-    } catch {
-      setError('Could not load synthetic demo image.');
+    } catch (e: any) {
+      setError(e?.message || 'Could not load synthetic demo image.');
     }
   };
 
@@ -153,6 +197,7 @@ export const UploadNoticePage: React.FC = () => {
       setError('Please paste or enter at least 10 characters of notice text.');
       return;
     }
+    stopCameraStream();
     setStep('consent');
   };
 
@@ -202,6 +247,7 @@ export const UploadNoticePage: React.FC = () => {
       window.clearInterval(timer);
       if (result.case_access_token) {
         saveCaseAccessToken(result.case_id, result.case_access_token);
+        saveGuestCaseSummary(result);
       }
       navigate(`/cases/${result.case_id}`);
     } catch (err: any) {
@@ -319,7 +365,11 @@ export const UploadNoticePage: React.FC = () => {
               <button
                 key={id}
                 type="button"
-                onClick={() => setMode(id)}
+                onClick={() => {
+                  if (id !== 'camera') stopCameraStream();
+                  setMode(id);
+                  setError(null);
+                }}
                 className={`flex items-center justify-center gap-2 rounded-xl px-3 py-3 text-sm font-bold transition ${
                   mode === id
                     ? 'bg-navy-50 text-navy-900 border-2 border-navy-700'
@@ -432,6 +482,11 @@ export const UploadNoticePage: React.FC = () => {
                       </button>
                     ))}
                   </div>
+                </div>
+              )}
+              {samplesError && samples.length === 0 && (
+                <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800">
+                  {samplesError}
                 </div>
               )}
             </div>

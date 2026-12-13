@@ -11,7 +11,7 @@ import {
   ExternalLink,
   ShieldAlert,
 } from 'lucide-react';
-import { apiRequest, getApiUrl } from '../api/client';
+import { apiFetchBlob, apiRequest } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { NoticeCase } from '../types';
 import { PriorityBadge, StatusBadge } from '../components/StatusBadge';
@@ -75,17 +75,34 @@ export const HelperDashboardPage: React.FC = () => {
       setCases(list);
       // Cache case summaries for offline viewing
       localStorage.setItem('samjhao_helper_cached_cases', JSON.stringify(list));
-      if (list.length > 0 && !selected) {
+      if (list.length === 0) {
+        setSelected(null);
+      } else if (!selected || !list.some((c) => c.case_id === selected.case_id)) {
         selectCase(list[0].case_id);
       }
     } catch (e: any) {
       const cached = localStorage.getItem('samjhao_helper_cached_cases');
       if (cached) {
-        setCases(JSON.parse(cached));
+        try {
+          setCases(JSON.parse(cached));
+        } catch {
+          // ignore corrupted cache
+        }
       }
       setError(e.message);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const openUploadedDocument = async (caseId: string) => {
+    setError(null);
+    try {
+      const blob = await apiFetchBlob(`/api/cases/${caseId}/document`);
+      const url = URL.createObjectURL(blob);
+      window.open(url, '_blank', 'noopener,noreferrer');
+    } catch (e: any) {
+      setError(e?.message || 'Could not open uploaded notice file.');
     }
   };
 
@@ -361,15 +378,14 @@ export const HelperDashboardPage: React.FC = () => {
                     <div>Verification: <strong>{selected.rule_verification_status}</strong></div>
                   </div>
                   {selected.has_uploaded_file && (
-                    <a
-                      href={getApiUrl(`/api/cases/${selected.case_id}/document`)}
-                      target="_blank"
-                      rel="noreferrer"
+                    <button
+                      type="button"
+                      onClick={() => openUploadedDocument(selected.case_id)}
                       className="inline-flex items-center gap-1 text-xs font-bold text-navy-700 underline"
                     >
                       <span>Open Uploaded Notice File</span>
                       <ExternalLink className="h-3 w-3" />
-                    </a>
+                    </button>
                   )}
                 </div>
               </div>

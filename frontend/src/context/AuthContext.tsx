@@ -38,15 +38,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   useEffect(() => {
+    const onExpired = () => setUser(null);
+    window.addEventListener('samjhao-auth-expired', onExpired);
     const token = localStorage.getItem('samjhao_token');
     if (!token) {
       setLoading(false);
-      return;
+      return () => window.removeEventListener('samjhao-auth-expired', onExpired);
     }
     apiRequest<User>('/api/auth/me')
       .then((u) => setUser(u))
       .catch(() => localStorage.removeItem('samjhao_token'))
       .finally(() => setLoading(false));
+    return () => window.removeEventListener('samjhao-auth-expired', onExpired);
   }, []);
 
   const login = async (username: string, password: string) => {

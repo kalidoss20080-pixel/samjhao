@@ -2,8 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
   Volume2,
+  VolumeX,
   ExternalLink,
-  AlertTriangle,
   CheckCircle2,
   ShieldAlert,
   ClipboardList,
@@ -19,7 +19,7 @@ import { apiFetchBlob, apiRequest } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { LanguageCode, NoticeCase } from '../types';
 import { StatusBadge, PriorityBadge } from '../components/StatusBadge';
-import { VoiceAssistant, speakText } from '../components/VoiceAssistant';
+import { VoiceAssistant, speakText, stopSpeaking } from '../components/VoiceAssistant';
 
 const LANG_LABELS: Record<LanguageCode, string> = {
   ta: 'தமிழ் (Tamil)',
@@ -98,9 +98,23 @@ export const NoticeAnalysisPage: React.FC = () => {
 
   if (error || !notice) {
     return (
-      <div className="mx-auto max-w-4xl px-4 py-12">
-        <div className="rounded-2xl border border-red-200 bg-red-50 p-6 text-red-800">
-          {error || 'Notice case not found.'}
+      <div className="mx-auto max-w-4xl px-4 py-12 space-y-4">
+        <div className="rounded-2xl border border-red-200 bg-red-50 p-6 text-red-800 space-y-3">
+          <div className="font-bold">{error || 'Notice case not found.'}</div>
+          <div className="flex flex-wrap gap-2">
+            <Link
+              to="/helper/login"
+              className="rounded-xl bg-navy-800 px-4 py-2 text-xs font-bold text-white hover:bg-navy-700"
+            >
+              Sign In
+            </Link>
+            <Link
+              to="/citizen"
+              className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-800 hover:bg-slate-50"
+            >
+              Back to Citizen Portal
+            </Link>
+          </div>
         </div>
       </div>
     );
@@ -236,14 +250,26 @@ export const NoticeAnalysisPage: React.FC = () => {
           ))}
         </div>
 
-        <button
-          type="button"
-          onClick={speakAllSections}
-          className="inline-flex items-center gap-2 rounded-xl bg-saffron-600 px-5 py-2.5 text-sm font-extrabold text-white shadow hover:bg-saffron-500"
-        >
-          <Volume2 className="h-5 w-5" />
-          <span>Listen to Full Explanation</span>
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={speakAllSections}
+            className="inline-flex items-center gap-2 rounded-xl bg-saffron-600 px-5 py-2.5 text-sm font-extrabold text-white shadow hover:bg-saffron-500"
+          >
+            <Volume2 className="h-5 w-5" />
+            <span>Listen to Full Explanation</span>
+          </button>
+          <button
+            type="button"
+            onClick={stopSpeaking}
+            title="Stop audio playback"
+            aria-label="Stop audio playback"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50"
+          >
+            <VolumeX className="h-4 w-4" />
+            <span>Stop</span>
+          </button>
+        </div>
       </div>
 
       {/* LLM Optional Summary if enabled */}

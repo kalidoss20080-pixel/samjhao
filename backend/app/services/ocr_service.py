@@ -1,5 +1,7 @@
+import logging
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
@@ -7,11 +9,40 @@ from typing import Tuple
 
 import cv2
 import numpy as np
+from PIL import Image
 from pypdf import PdfReader
 
 from app.config import settings
 
+logger = logging.getLogger("samjhao.ocr")
 _EASYOCR_READER = None
+_TESSERACT_LANGS: str | None = None
+
+
+def _is_readable_text(text: str) -> bool:
+    """Returns True when extracted text contains enough alphanumeric/Indic characters to analyze."""
+    cleaned = re.findall(r"[A-Za-z0-9\u0900-\u097F\u0B00-\u0B7F\u0B80-\u0BFF]", text or "")
+    return len(cleaned) >= 15
+
+
+def _get_tesseract_lang() -> str:
+    global _TESSERACT_LANGS
+    if _TESSERACT_LANGS is not None:
+        return _TESSERACT_LANGS
+    desired = ["eng", "tam", "hin", "ori"]
+    try:
+        proc = subprocess.run(
+            ["tesseract", "--list-langs"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+        available = {ln.strip() for ln in (proc.stdout + "\n" + proc.stderr).splitlines() if ln.strip()}
+        chosen = [lang for lang in desired if lang in available]
+        _TESSERACT_LANGS = "+".join(chosen) if chosen else "eng"
+    except Exception:
+        _TESSERACT_LANGS = "eng"
+    return _TESSERACT_LANGS
 
 
 def _get_easyocr_reader():
@@ -28,7 +59,13 @@ def preprocess_image_for_ocr(image_path: Path) -> Tuple[np.ndarray, list[str]]:
     steps = []
     img = cv2.imread(str(image_path))
     if img is None:
-        raise ValueError("Could not decode image file.")
+        try:
+            with Image.open(image_path) as pil_img:
+                rgb = pil_img.convert("RGB")
+                img = cv2.cvtColor(np.array(rgb), cv2.COLOR_RGB2BGR)
+                steps.append("pil_image_decode_fallback")
+        except Exception as exc:
+            raise ValueError("Could not decode image file. Please upload a valid JPG, PNG, or WEBP image.") from exc
 
     h, w = img.shape[:2]
     if max(h, w) < 1000:
@@ -55,12 +92,13 @@ def _run_tesseract(preprocessed: np.ndarray, steps: list[str], lap_var: float, b
     with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as tmp:
         temp_out = tmp.name
     cv2.imwrite(temp_out, preprocessed)
+    tess_lang = _get_tesseract_lang()
     try:
         try:
             import pytesseract
 
             data = pytesseract.image_to_data(
-                temp_out, lang="eng", config="--oem 3 --psm 6", output_type=pytesseract.Output.DICT
+                temp_out, lang=tess_lang, config="--oem 3 --psm 6", output_type=pytesseract.Output.DICT
             )
             words = []
             confs = []
@@ -78,7 +116,7 @@ def _run_tesseract(preprocessed: np.ndarray, steps: list[str], lap_var: float, b
             avg_conf = (sum(confs) / len(confs)) if confs else (0.72 if len(extracted_text) > 30 else 0.35)
         except Exception:
             proc = subprocess.run(
-                ["tesseract", temp_out, "stdout", "--oem", "3", "--psm", "6"],
+                ["tesseract", temp_out, "stdout", "-l", tess_lang, "--oem", "3", "--psm", "6"],
                 capture_output=True,
                 text=True,
                 timeout=30,
@@ -86,7 +124,10 @@ def _run_tesseract(preprocessed: np.ndarray, steps: list[str], lap_var: float, b
             extracted_text = proc.stdout.strip()
             avg_conf = 0.74 if len(extracted_text) > 30 else 0.35
 
-        if len(extracted_text) < 25:
+        readable = _is_readable_text(extracted_text)
+        if not readable:
+            avg_conf = min(avg_conf, 0.25)
+        elif len(extracted_text) < 25:
             avg_conf = min(avg_conf, 0.45)
         if blur_warning and avg_conf > 0.65:
             avg_conf = max(0.45, avg_conf - 0.15)
@@ -94,10 +135,11 @@ def _run_tesseract(preprocessed: np.ndarray, steps: list[str], lap_var: float, b
         return {
             "text": extracted_text,
             "ocr_confidence": round(min(max(avg_conf, 0.0), 0.99), 3),
-            "engine": "tesseract+opencv",
+            "engine": f"tesseract+opencv ({tess_lang})",
             "preprocessing_steps": steps,
             "blur_score": round(lap_var, 2),
-            "low_quality_warning": avg_conf < settings.ocr_confidence_threshold or blur_warning,
+            "low_quality_warning": (not readable) or avg_conf < settings.ocr_confidence_threshold or blur_warning,
+            "ocr_unreadable": not readable,
             "line_count": len(extracted_text.splitlines()),
         }
     finally:
@@ -116,6 +158,7 @@ def _run_easyocr(preprocessed: np.ndarray, steps: list[str], lap_var: float, blu
             "preprocessing_steps": steps,
             "blur_score": round(lap_var, 2),
             "low_quality_warning": True,
+            "ocr_unreadable": True,
             "line_count": 0,
         }
 
@@ -129,7 +172,10 @@ def _run_easyocr(preprocessed: np.ndarray, steps: list[str], lap_var: float, blu
 
     extracted_text = "\n".join(lines)
     avg_conf = sum(confidences) / len(confidences) if confidences else 0.0
-    if len(extracted_text) < 25:
+    readable = _is_readable_text(extracted_text)
+    if not readable:
+        avg_conf = min(avg_conf, 0.25)
+    elif len(extracted_text) < 25:
         avg_conf = min(avg_conf, 0.45)
     if blur_warning and avg_conf > 0.65:
         avg_conf = max(0.45, avg_conf - 0.15)
@@ -140,7 +186,8 @@ def _run_easyocr(preprocessed: np.ndarray, steps: list[str], lap_var: float, blu
         "engine": "easyocr+opencv",
         "preprocessing_steps": steps,
         "blur_score": round(lap_var, 2),
-        "low_quality_warning": avg_conf < settings.ocr_confidence_threshold or blur_warning,
+        "low_quality_warning": (not readable) or avg_conf < settings.ocr_confidence_threshold or blur_warning,
+        "ocr_unreadable": not readable,
         "line_count": len(lines),
     }
 
@@ -165,31 +212,44 @@ def extract_text_from_image(image_path: Path) -> dict:
 
 
 def extract_text_from_pdf(pdf_path: Path) -> dict:
-    """Extracts text from PDF using pypdf; estimates extraction confidence."""
-    reader = PdfReader(str(pdf_path))
+    """Extracts text from multi-page PDF using pypdf, with embedded image OCR fallback."""
+    try:
+        reader = PdfReader(str(pdf_path))
+        if getattr(reader, "is_encrypted", False):
+            raise ValueError("PDF is password-protected. Please upload an unencrypted PDF or photo.")
+    except ValueError:
+        raise
+    except Exception as exc:
+        raise ValueError("Could not read PDF file. It may be corrupted or not a valid PDF.") from exc
+
     pages_text = []
     for page in reader.pages:
-        t = (page.extract_text() or "").strip()
-        if t:
-            pages_text.append(t)
+        try:
+            t = (page.extract_text() or "").strip()
+            if t:
+                pages_text.append(t)
+        except Exception as exc:
+            logger.warning("PDF page text extraction warning: %s", exc)
 
     combined = "\n\n".join(pages_text).strip()
-    if len(combined) >= 40:
+    if len(combined) >= 40 and _is_readable_text(combined):
         return {
             "text": combined,
             "ocr_confidence": 0.94,
             "engine": "pypdf_digital_text",
-            "preprocessing_steps": ["pdf_page_text_extraction"],
+            "preprocessing_steps": [f"pdf_page_text_extraction ({len(reader.pages)} pages)"],
             "blur_score": None,
             "low_quality_warning": False,
+            "ocr_unreadable": False,
             "line_count": len(combined.splitlines()),
         }
 
     extracted_images_text = []
-    for page in reader.pages[:2]:
+    for page_idx, page in enumerate(reader.pages[:10]):
         try:
             for idx, img_file in enumerate(page.images):
-                tmp_img = pdf_path.parent / f"{pdf_path.stem}_p{idx}_{img_file.name}"
+                safe_ext = Path(img_file.name or "img.png").suffix or ".png"
+                tmp_img = pdf_path.parent / f"{pdf_path.stem}_p{page_idx}_{idx}{safe_ext}"
                 with open(tmp_img, "wb") as f:
                     f.write(img_file.data)
                 try:
@@ -199,30 +259,34 @@ def extract_text_from_pdf(pdf_path: Path) -> dict:
                 finally:
                     if tmp_img.exists():
                         tmp_img.unlink()
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning("PDF embedded image OCR warning on page %s: %s", page_idx + 1, exc)
 
     if extracted_images_text:
         best_text = "\n".join(r["text"] for r in extracted_images_text)
         avg_conf = sum(r["ocr_confidence"] for r in extracted_images_text) / len(
             extracted_images_text
         )
+        readable = _is_readable_text(best_text)
         return {
             "text": best_text,
             "ocr_confidence": round(avg_conf, 3),
             "engine": "pypdf_embedded_image+ocr",
             "preprocessing_steps": ["pdf_image_extract", "opencv_preprocess"],
             "blur_score": None,
-            "low_quality_warning": avg_conf < settings.ocr_confidence_threshold,
+            "low_quality_warning": (not readable) or avg_conf < settings.ocr_confidence_threshold,
+            "ocr_unreadable": not readable,
             "line_count": len(best_text.splitlines()),
         }
 
+    readable = _is_readable_text(combined)
     return {
         "text": combined,
-        "ocr_confidence": 0.25 if not combined else 0.50,
+        "ocr_confidence": 0.20 if not readable else 0.50,
         "engine": "pypdf_digital_text",
         "preprocessing_steps": ["pdf_page_text_extraction"],
         "blur_score": None,
         "low_quality_warning": True,
+        "ocr_unreadable": not readable,
         "line_count": len(combined.splitlines()),
     }

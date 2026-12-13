@@ -9,6 +9,7 @@ export const ActionPlanPage: React.FC = () => {
   const { caseId } = useParams<{ caseId: string }>();
   const [notice, setNotice] = useState<NoticeCase | null>(null);
   const [loading, setLoading] = useState(true);
+  const [updatingStepId, setUpdatingStepId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -20,7 +21,9 @@ export const ActionPlanPage: React.FC = () => {
   }, [caseId]);
 
   const toggleStep = async (stepId: number, current: boolean) => {
-    if (!caseId) return;
+    if (!caseId || updatingStepId !== null) return;
+    setUpdatingStepId(stepId);
+    setError(null);
     try {
       const updated = await apiRequest<NoticeCase>(`/api/cases/${caseId}/actions/${stepId}`, {
         method: 'PATCH',
@@ -29,6 +32,8 @@ export const ActionPlanPage: React.FC = () => {
       setNotice(updated);
     } catch (e: any) {
       setError(e.message);
+    } finally {
+      setUpdatingStepId(null);
     }
   };
 

@@ -12,23 +12,38 @@ from app.services.rag_service import get_rag_engine
 CATEGORY_PATTERNS = [
     (
         "Pension Payment Hold",
-        ["pension", "old age", "widow", "nsap", "ignoaps", "jeevan pramaan", "life certificate", "oap"],
+        [
+            "pension", "old age", "widow", "nsap", "ignoaps", "jeevan pramaan", "life certificate", "oap",
+            "ஓய்வூதியம்", "पेंशन", "ପେନସନ",
+        ],
     ),
     (
         "Scholarship Rejection / Defect Notice",
-        ["scholarship", "nsp", "bonafide", "marksheet", "nodal officer", "defective", "otr", "tuition"],
+        [
+            "scholarship", "nsp", "bonafide", "marksheet", "nodal officer", "defective", "otr", "tuition",
+            "உதவித்தொகை", "छात्रवृत्ति", "ଛାତ୍ରବୃତ୍ତି",
+        ],
     ),
     (
         "Farmer Benefit Hold (PM-KISAN)",
-        ["pm-kisan", "pmkisan", "kisan", "land seeding", "farmer", "installment"],
+        [
+            "pm-kisan", "pmkisan", "kisan", "land seeding", "farmer", "installment",
+            "விவசாயி", "किसान", "କୃଷକ",
+        ],
     ),
     (
         "Ration Card / PDS Suspension Notice",
-        ["ration", "nfsa", "pds", "fair price shop", "smart card", "civil supplies"],
+        [
+            "ration", "nfsa", "pds", "fair price shop", "smart card", "civil supplies",
+            "ரேஷன்", "राशन", "ରାସନ",
+        ],
     ),
     (
         "Wage Payment Hold (MGNREGA)",
-        ["mgnrega", "nrega", "job card", "abps", "wage", "gram panchayat"],
+        [
+            "mgnrega", "nrega", "job card", "abps", "wage", "gram panchayat",
+            "मनरेगा", "ମନରେଗା",
+        ],
     ),
 ]
 
@@ -68,22 +83,25 @@ def detect_language(text: str) -> str:
 def _extract_entities(masked_text: str) -> dict[str, Any]:
     lines = [ln.strip() for ln in masked_text.splitlines() if ln.strip()]
 
-    # Application / Reference / Pension ID
+    # Application / Reference / Pension ID (word-boundary safe + must contain at least one digit)
     ref_match = re.search(
-        r"(?i)(?:ref(?:erence)?|app(?:lication)?|pension|beneficiary|reg(?:istration)?|case|id|can)\s*(?:no\.?|number|id)?\s*[:#-]?\s*([A-Z0-9][A-Z0-9/-]{4,24})",
+        r"(?i:\b(?:ref(?:erence)?|app(?:lication)?|pension|beneficiary|reg(?:istration)?|case|id|can)\s*(?:no\.?|number|id)?\s*[:#-]?\s*)((?=[A-Z0-9/-]*\d)[A-Z0-9][A-Z0-9/-]{3,24})\b",
         masked_text,
     )
     application_number = ref_match.group(1).strip() if ref_match else None
 
-    # Beneficiary Name
+    # Beneficiary Name (case-insensitive prefix only; captured name must be Title Case)
     name_match = re.search(
-        r"(?i)(?:beneficiary\s*name|applicant\s*name|name\s*of\s*beneficiary|dear|shri|smt|mr\.?|mrs\.?|ms\.?)\s*[:,-]?\s*([A-Z][a-z]+(?:\s+[A-Z][a-z]+){0,3})",
+        r"(?i:\b(?:beneficiary\s*name|applicant\s*name|name\s*of\s*beneficiary|dear|shri|smt|mr\.?|mrs\.?|ms\.?)\s*[:,-]?\s*)([A-Z][a-z]+(?:\s+[A-Z][a-z]+){0,3})\b",
         masked_text,
     )
     beneficiary_name = None
     if name_match:
         candidate = name_match.group(1).strip()
-        if candidate.lower() not in {"beneficiary", "citizen", "sir", "madam", "pension", "applicant"}:
+        if candidate.lower() not in {
+            "beneficiary", "citizen", "sir", "madam", "pension",
+            "applicant", "notice", "official", "government",
+        }:
             beneficiary_name = candidate
 
     # Issuing department
@@ -239,8 +257,58 @@ def analyze_notice(
     # Step 1: Privacy masking BEFORE downstream reasoning/storage
     masked_text, pii_counts = mask_sensitive_text(raw_text or "")
 
+    # Check if extraction actually yielded readable text (never pretend an empty/garbled file was understood)
+    readable_chars = len(re.findall(r"[A-Za-z0-9\u0900-\u097F\u0B00-\u0B7F\u0B80-\u0BFF]", masked_text))
+    ocr_unreadable = readable_chars < 15
+
     # Step 2: Language detection
     detected_language = detect_language(masked_text)
+
+    if ocr_unreadable:
+        confidence_breakdown = {
+            "ocr_extraction": round(min(float(ocr_confidence), 0.25), 3),
+            "notice_classification": 0.0,
+            "scheme_identification": 0.0,
+            "rule_matching": 0.0,
+            "scoring_note": "OCR could not extract sufficient readable text from the uploaded file; automated rule matching was skipped to avoid fabricated guidance.",
+        }
+        escalation_reasons = [
+            "Uploaded document text could not be extracted reliably (blank, blurry, or unsupported scan). Please upload a clearer photo/digital PDF or await Human Helper review."
+        ]
+        if request_human_help:
+            escalation_reasons.append("Citizen explicitly requested human helper assistance.")
+        return {
+            "masked_text": masked_text,
+            "pii_masking_summary": pii_counts,
+            "ocr_engine_used": ocr_engine,
+            "ocr_unreadable": True,
+            "detected_language": detected_language,
+            "scheme_name": "Unconfirmed Scheme",
+            "notice_category": "Unreadable / Unclear Notice",
+            "beneficiary_name": "Unconfirmed",
+            "application_number": "Unconfirmed",
+            "issuing_department": "Unconfirmed Issuing Department",
+            "hold_or_rejection_reason": "Text could not be extracted reliably from this document.",
+            "important_dates": [],
+            "deadline_date": None,
+            "deadline_text": "Not specified in notice",
+            "deadline_status": "not_specified",
+            "required_documents": [],
+            "recommended_action": "Upload a clearer, well-lit image or digital PDF, or wait for a verified human helper to inspect the document.",
+            "confidence_breakdown": confidence_breakdown,
+            "escalation_triggered": True,
+            "escalation_reasons": escalation_reasons,
+            "priority": "HIGH",
+            "rag_verification_status": "unavailable",
+            "rag_message": "Official rule verification skipped because document text could not be read reliably.",
+            "rag_sources": [],
+            "rag_embedding_backend": get_rag_engine().embedding_backend,
+            "unverified_fields": [
+                "Entire Notice Content (OCR extraction failed or unreadable)",
+                "Scheme & Issuing Department (unconfirmed)",
+                "Official Rule Verification (unavailable)",
+            ],
+        }
 
     # Step 3: Classification & reason extraction
     notice_category, cls_conf, detected_reason = _classify_notice(masked_text)
@@ -333,6 +401,7 @@ def analyze_notice(
         "masked_text": masked_text,
         "pii_masking_summary": pii_counts,
         "ocr_engine_used": ocr_engine,
+        "ocr_unreadable": False,
         "detected_language": detected_language,
         "scheme_name": scheme_name,
         "notice_category": notice_category,

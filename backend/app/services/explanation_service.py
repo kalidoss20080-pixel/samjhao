@@ -120,7 +120,55 @@ def _build_local_sections(analysis: dict[str, Any], lang: str) -> dict[str, str]
         if top_source
         else analysis["issuing_department"]
     )
+    ocr_unreadable = bool(analysis.get("ocr_unreadable"))
     ocr_low = analysis["confidence_breakdown"]["ocr_extraction"] < settings.ocr_confidence_threshold
+
+    if ocr_unreadable:
+        if lang == "ta":
+            what_says = "பதிவேற்றப்பட்ட படம் அல்லது PDF-இல் உள்ள எழுத்துகளைத் தெளிவாகப் படிக்க முடியவில்லை. தவறான தகவலைத் தவிர்க்க தானியங்கி விளக்கம் நிறுத்தப்பட்டுள்ளது."
+            why_happened = "படம் மங்கலாகவோ, வெளிச்சம் குறைவாகவோ அல்லது படிக்க முடியாத ஸ்கேன் ஆகவோ இருக்கலாம்."
+            what_to_do = "தயவுசெய்து தெளிவான, வெளிச்சமான புகைப்படம் அல்லது டிஜிட்டல் PDF-ஐ மீண்டும் பதிவேற்றவும், அல்லது மனித உதவியாளர் சரிபார்ப்புக்காகக் காத்திருக்கவும்."
+            documents = "அறிவிப்பு படிக்க முடியாததால் தேவையான ஆவணங்கள் உறுதிப்படுத்தப்படவில்லை."
+            last_date = "அறிவிப்பு படிக்க முடியாததால் கடைசி தேதி உறுதிப்படுத்தப்படவில்லை."
+            where_contact = "அருகிலுள்ள அரசு அலுவலகம் / e-Sevai / CSC மையம்"
+            if_nothing = "தெளிவான அறிவிப்பை மீண்டும் பதிவேற்றாவிட்டால் சரியான நடவடிக்கை எடுக்கத் தாமதமாகலாம்."
+        elif lang == "hi":
+            what_says = "अपलोड की गई फ़ोटो या PDF से टेक्स्ट स्पष्ट रूप से पढ़ा नहीं जा सका। गलत जानकारी से बचने के लिए स्वचालित व्याख्या रोक दी गई है।"
+            why_happened = "फ़ोटो धुंधली, कम रोशनी वाली या अस्पष्ट स्कैन हो सकती है।"
+            what_to_do = "कृपया एक साफ़, अच्छी रोशनी वाली फ़ोटो या डिजिटल PDF दोबारा अपलोड करें, या सत्यापित मानवीय सहायक की जांच का इंतज़ार करें।"
+            documents = "नोटिस स्पष्ट न होने के कारण आवश्यक दस्तावेज़ों की पुष्टि नहीं हो सकी।"
+            last_date = "नोटिस स्पष्ट न होने के कारण अंतिम तारीख की पुष्टि नहीं हो सकी।"
+            where_contact = "नज़दीकी सरकारी कार्यालय / CSC केंद्र"
+            if_nothing = "साफ़ नोटिस दोबारा अपलोड किए बिना सही कदम तय करने में देरी हो सकती है।"
+        elif lang == "or":
+            what_says = "ଅପଲୋଡ୍ ହୋଇଥିବା ଫଟୋ କିମ୍ବା PDF ରୁ ଲେଖା ସ୍ପଷ୍ଟ ଭାବରେ ପଢ଼ାଯାଇପାରିଲା ନାହିଁ। ଭୁଲ୍ ତଥ୍ୟ ରୋକିବା ପାଇଁ ସ୍ୱୟଂଚାଳିତ ବ୍ୟାଖ୍ୟା ବନ୍ଦ କରାଯାଇଛି।"
+            why_happened = "ଫଟୋଟି ଝାପ୍ସା, କମ୍ ଆଲୋକ ଥିବା କିମ୍ବା ଅସ୍ପଷ୍ଟ ସ୍କାନ୍ ହୋଇଥାଇପାରେ।"
+            what_to_do = "ଦୟାକରି ଏକ ସ୍ପଷ୍ଟ ଫଟୋ କିମ୍ବା ଡିଜିଟାଲ୍ PDF ପୁନଃ ଅପଲୋଡ୍ କରନ୍ତୁ, କିମ୍ବା ସହାୟକଙ୍କ ଯାଞ୍ଚ ପାଇଁ ଅପେକ୍ଷା କରନ୍ତୁ।"
+            documents = "ନୋଟିସ୍ ପଢ଼ି ନହେବାରୁ ଆବଶ୍ୟକ କାଗଜପତ୍ର ନିଶ୍ଚିତ ହୋଇନାହିଁ।"
+            last_date = "ନୋଟିସ୍ ପଢ଼ି ନହେବାରୁ ଶେଷ ତାରିଖ ନିଶ୍ଚିତ ହୋଇନାହିଁ।"
+            where_contact = "ନିକଟସ୍ଥ ସରକାରୀ କାର୍ଯ୍ୟାଳୟ / CSC କେନ୍ଦ୍ର"
+            if_nothing = "ସ୍ପଷ୍ଟ ନୋଟିସ୍ ପୁନଃ ଅପଲୋଡ୍ ନକଲେ ସଠିକ୍ ପଦକ୍ଷେପ ନେବାରେ ବିଳମ୍ବ ହୋଇପାରେ।"
+        else:
+            what_says = "SAMJHAO could not reliably read text from the uploaded image or PDF. To prevent misleading explanations, no automated scheme interpretation was generated."
+            why_happened = "The uploaded file appears blank, blurry, rotated, low-contrast, or an unreadable scan."
+            what_to_do = "Please upload a clearer, well-lit photo or digital PDF, paste the notice text manually, or wait for a verified human helper to review this case."
+            documents = "Required documents cannot be confirmed until readable notice text is extracted."
+            last_date = "Deadline cannot be confirmed because the document text could not be read."
+            where_contact = "Nearest Authorized Government Office / CSC / e-Sevai Centre"
+            if_nothing = "Without re-uploading a clearer copy or consulting a helper, you may miss important verification steps."
+        titles = SECTION_TITLES.get(lang, SECTION_TITLES["en"])
+        return {
+            "language": lang,
+            "sections": [
+                {"key": "what_says", "heading": titles["what_says"], "content": what_says},
+                {"key": "why_happened", "heading": titles["why_happened"], "content": why_happened},
+                {"key": "what_to_do", "heading": titles["what_to_do"], "content": what_to_do},
+                {"key": "documents", "heading": titles["documents"], "content": documents},
+                {"key": "last_date", "heading": titles["last_date"], "content": last_date},
+                {"key": "where_contact", "heading": titles["where_contact"], "content": where_contact},
+                {"key": "if_nothing", "heading": titles["if_nothing"], "content": if_nothing},
+            ],
+        }
 
     if rag_status == "unavailable":
         unavail_ta = "அதிகாரப்பூர்வ அரசு விதி சரிபார்ப்பு கிடைக்கவில்லை. தயவுசெய்து அரசு அலுவலகம் அல்லது சரிபார்க்கப்பட்ட உதவியாளரை தொடர்பு கொள்ளவும்."
@@ -245,19 +293,33 @@ def _build_local_sections(analysis: dict[str, Any], lang: str) -> dict[str, str]
 def _try_external_llm_summary(
     analysis: dict[str, Any], preferred_language: str, allow_external_llm: bool
 ) -> Optional[str]:
-    """Calls configured external LLM ONLY if API key exists AND user gave explicit consent."""
-    if not allow_external_llm or not settings.llm_api_key:
+    """Calls configured external LLM ONLY if API key exists, user gave consent, OCR is readable, and RAG verified rules."""
+    if (
+        not allow_external_llm
+        or not settings.llm_api_key
+        or analysis.get("ocr_unreadable")
+        or analysis.get("rag_verification_status") == "unavailable"
+    ):
         return None
     try:
+        top_src = analysis["rag_sources"][0] if analysis.get("rag_sources") else None
+        src_line = (
+            f"{top_src['source_name']} ({top_src['official_url']})"
+            if top_src
+            else "None"
+        )
         prompt = (
             "You are SAMJHAO, an AI helping Indian citizens understand government notices. "
-            "Use ONLY the verified facts below. Never invent deadlines, rules, or URLs. "
+            "Use ONLY the extracted masked notice excerpt and verified official facts below. "
+            "Never fabricate deadlines, rules, schemes, or URLs.\n"
             f"Write a short, warm, simple-language 3-sentence summary in language code '{preferred_language}'.\n"
+            f"Masked Notice Excerpt:\n{(analysis.get('masked_text') or '')[:800]}\n\n"
             f"Scheme: {analysis['scheme_name']}\n"
             f"Category: {analysis['notice_category']}\n"
             f"Reason: {analysis['hold_or_rejection_reason']}\n"
             f"Deadline: {analysis['deadline_text']}\n"
             f"Verified Documents: {', '.join(analysis['required_documents']) or 'Unconfirmed'}\n"
+            f"Official Source: {src_line}\n"
             f"Rule Verification Status: {analysis['rag_verification_status']}"
         )
         headers = {
@@ -496,6 +558,31 @@ def generate_action_plan_steps(analysis: dict[str, Any]) -> list[dict[str, Any]]
 
 
 def generate_reply_draft(case_id: str, analysis: dict[str, Any], preferred_language: str) -> dict[str, str]:
+    if analysis.get("ocr_unreadable"):
+        return {
+            "subject": f"Verification Request (Pending Clear Notice Upload) – Case {case_id}",
+            "draft_text": (
+                "NOTE: SAMJHAO could not extract readable text from your uploaded file.\n"
+                "Please re-upload a clearer image/PDF or replace the placeholders below after confirming your notice details:\n\n"
+                "To,\nThe Nodal / Welfare Officer,\n[Insert Issuing Office / Department]\n\n"
+                "Subject: Request for Clarification & Verification (Ref: [Insert Application / Beneficiary ID])\n\n"
+                "Respected Sir/Madam,\n\n"
+                "I, [Insert Beneficiary Full Name], am writing regarding the notice received for [Insert Scheme Name] "
+                "(Reference/ID: [Insert Application / Beneficiary ID]). Kindly advise on the required verification steps "
+                "and supporting documents.\n\n"
+                f"Yours faithfully,\n[Insert Beneficiary Full Name]\nSAMJHAO Assistance Reference: {case_id}"
+            ),
+            "explanation_local": (
+                "அறிவிப்பு தெளிவாகப் படிக்கப்படாததால், விவரங்களைச் சரிபார்த்து நிரப்பிய பின்னரே இந்தக் கடிதத்தைப் பயன்படுத்தவும்."
+                if preferred_language == "ta"
+                else "नोटिस स्पष्ट न पढ़े जाने के कारण, कृपया विवरण भरने और जांचने के बाद ही इस पत्र का उपयोग करें।"
+                if preferred_language == "hi"
+                else "ନୋଟିସ୍ ସ୍ପଷ୍ଟ ପଢ଼ାଯାଇ ନଥିବାରୁ ଦୟାକରି ତଥ୍ୟ ପୂରଣ ଓ ଯାଞ୍ଚ କରିବା ପରେ ଏହି ଚିଠି ବ୍ୟବହାର କରନ୍ତୁ।"
+                if preferred_language == "or"
+                else "Because the uploaded notice could not be read reliably, please fill in and verify the bracketed details before using this draft."
+            ),
+        }
+
     app_no = analysis["application_number"]
     if app_no == "Unconfirmed":
         app_no = "[Insert Application / Beneficiary ID]"
@@ -569,9 +656,18 @@ def answer_voice_question(
     sources = case_data.get("rag_sources", [])
     top_source = sources[0] if sources else None
 
-    if rag_status == "unavailable" and any(w in q for w in ["rule", "document", "do", "next", "carry", "தெரிய", "ஆவண", "करना", "दस्तावेज़"]):
+    if rag_status == "unavailable" and (
+        case_data.get("scheme_name") == "Unconfirmed Scheme"
+        or any(w in q for w in ["rule", "document", "do", "next", "carry", "தெரிய", "ஆவண", "करना", "दस्तावेज़"])
+    ):
+        unavail_map = {
+            "en": UNAVAILABLE_MESSAGE,
+            "ta": "அதிகாரப்பூர்வ விதி அல்லது அறிவிப்புத் தகவல் உறுதிப்படுத்தப்படவில்லை. தயவுசெய்து தெளிவான அறிவிப்பைப் பதிவேற்றவும் அல்லது அரசு அலுவலகம் / உதவியாளரைத் தொடர்பு கொள்ளவும்.",
+            "hi": "आधिकारिक नियम या नोटिस विवरण की पुष्टि नहीं हो सकी। कृपया साफ़ नोटिस दोबारा अपलोड करें या सरकारी कार्यालय / सत्यापित सहायक से संपर्क करें।",
+            "or": "ସରକାରୀ ନିୟମ କିମ୍ବା ନୋଟିସ୍ ତଥ୍ୟ ନିଶ୍ଚିତ ହୋଇପାରିଲା ନାହିଁ। ଦୟାକରି ସ୍ପଷ୍ଟ ନୋଟିସ୍ ଅପଲୋଡ୍ କରନ୍ତୁ କିମ୍ବା ସରକାରୀ କାର୍ଯ୍ୟାଳୟ / ସହାୟକଙ୍କ ସହ ଯୋଗାଯୋଗ କରନ୍ତୁ।",
+        }
         return {
-            "answer": UNAVAILABLE_MESSAGE,
+            "answer": unavail_map.get(language, UNAVAILABLE_MESSAGE),
             "grounded_in_case": True,
             "citations": [],
         }

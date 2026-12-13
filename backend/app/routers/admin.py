@@ -48,6 +48,37 @@ def list_settings(
     ]
 
 
+def _validate_setting_value(key: str, value: str) -> str:
+    val = (value or "").strip()
+    if key == "file_retention_days":
+        try:
+            days = int(val)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail="file_retention_days must be an integer between 1 and 90.") from exc
+        if days < 1 or days > 90:
+            raise HTTPException(status_code=400, detail="file_retention_days must be between 1 and 90.")
+        return str(days)
+    if key == "ocr_confidence_threshold":
+        try:
+            thresh = float(val)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail="ocr_confidence_threshold must be a decimal between 0.1 and 0.99.") from exc
+        if thresh < 0.1 or thresh > 0.99:
+            raise HTTPException(status_code=400, detail="ocr_confidence_threshold must be between 0.1 and 0.99.")
+        return str(thresh)
+    if key == "rag_similarity_threshold":
+        try:
+            thresh = float(val)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail="rag_similarity_threshold must be a decimal between 0.05 and 0.95.") from exc
+        if thresh < 0.05 or thresh > 0.95:
+            raise HTTPException(status_code=400, detail="rag_similarity_threshold must be between 0.05 and 0.95.")
+        return str(thresh)
+    if not val:
+        raise HTTPException(status_code=400, detail="Setting value cannot be empty.")
+    return val
+
+
 @router.put("/settings/{key}")
 def update_setting(
     key: str,
@@ -55,17 +86,18 @@ def update_setting(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_roles("admin")),
 ):
+    validated_val = _validate_setting_value(key, payload.value)
     row = db.query(SystemSetting).filter(SystemSetting.key == key).first()
     if not row:
         row = SystemSetting(
             key=key,
-            value=payload.value,
+            value=validated_val,
             description=payload.description or "",
             updated_by=current_user.username,
         )
         db.add(row)
     else:
-        row.value = payload.value
+        row.value = validated_val
         if payload.description is not None:
             row.description = payload.description
         row.updated_by = current_user.username
@@ -77,7 +109,7 @@ def update_setting(
         action="UPDATE_SETTING",
         resource_type="setting",
         resource_id=key,
-        details=f"Updated {key}={payload.value}",
+        details=f"Updated {key}={validated_val}",
     )
     return {"key": row.key, "value": row.value, "updated_by": row.updated_by}
 
@@ -97,7 +129,8 @@ def get_audit_logs(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_roles("admin", "helper")),
 ):
-    logs = db.query(AuditLog).order_by(AuditLog.created_at.desc()).limit(limit).all()
+    safe_limit = max(1, min(limit, 500))
+    logs = db.query(AuditLog).order_by(AuditLog.created_at.desc()).limit(safe_limit).all()
     return [
         {
             "id": l.id,

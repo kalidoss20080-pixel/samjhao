@@ -6,10 +6,12 @@ import { LanguageCode } from '../types';
 
 const DEMO_LOGIN_ENABLED = import.meta.env.VITE_ENABLE_DEMO_LOGIN === 'true';
 
-export const LoginPage: React.FC = () => {
+export const LoginPage: React.FC<{ defaultTab?: 'login' | 'register' }> = ({
+  defaultTab = 'login',
+}) => {
   const { login, register, preferredLang } = useAuth();
   const navigate = useNavigate();
-  const [tab, setTab] = useState<'login' | 'register'>('login');
+  const [tab, setTab] = useState<'login' | 'register'>(defaultTab);
 
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');

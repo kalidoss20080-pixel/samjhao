@@ -5,30 +5,47 @@ import {
   FileUp,
   MessageSquareText,
   FileSearch,
-  Volume2,
   Clock,
   ChevronRight,
   Shield,
   AlertTriangle,
 } from 'lucide-react';
-import { apiRequest } from '../api/client';
+import { apiRequest, getGuestCaseSummaries } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { NoticeCase } from '../types';
 import { StatusBadge, PriorityBadge } from '../components/StatusBadge';
 import { VoiceAssistant } from '../components/VoiceAssistant';
+import { UI_STRINGS } from '../i18n/uiTranslations';
 
 export const CitizenDashboardPage: React.FC = () => {
   const { user, preferredLang } = useAuth();
   const [cases, setCases] = useState<NoticeCase[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const t = UI_STRINGS[preferredLang] || UI_STRINGS.en;
 
   useEffect(() => {
+    setLoading(true);
+    setError(null);
     apiRequest<NoticeCase[]>('/api/cases')
-      .then(setCases)
-      .catch((e) => setError(e.message))
+      .then((apiCases) => {
+        if (!user) {
+          const guestLocal = getGuestCaseSummaries();
+          const seen = new Set(apiCases.map((c) => c.case_id));
+          setCases([...apiCases, ...guestLocal.filter((g) => !seen.has(g.case_id))]);
+        } else {
+          setCases(apiCases);
+        }
+      })
+      .catch((e) => {
+        if (!user) {
+          const guestLocal = getGuestCaseSummaries();
+          if (guestLocal.length > 0) setCases(guestLocal);
+        }
+        setError(e.message);
+      })
       .finally(() => setLoading(false));
-  }, []);
+  }, [user]);
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 space-y-8">
@@ -40,11 +57,10 @@ export const CitizenDashboardPage: React.FC = () => {
             <span>Citizen Assistance Portal • Simple, Private & Verified</span>
           </div>
           <h1 className="text-2xl sm:text-3xl font-extrabold">
-            {user ? `Welcome, ${user.full_name}` : 'Welcome to SAMJHAO Citizen Portal'}
+            {user ? `Welcome, ${user.full_name}` : t.citizenWelcome}
           </h1>
           <p className="text-slate-200 text-base max-w-2xl">
-            Upload a photo, PDF, or SMS of any government notice. We explain what it means in
-            simple words and guide you step-by-step.
+            {t.citizenSubtitle}
           </p>
         </div>
 
@@ -53,7 +69,7 @@ export const CitizenDashboardPage: React.FC = () => {
           className="inline-flex items-center justify-center gap-2 rounded-2xl bg-saffron-600 px-6 py-4 text-lg font-extrabold text-white shadow-md hover:bg-saffron-500 transition"
         >
           <FileUp className="h-6 w-6" />
-          <span>Check a New Notice</span>
+          <span>{t.checkNewNotice}</span>
         </Link>
       </div>
 

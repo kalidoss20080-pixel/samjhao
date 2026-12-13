@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Mic, MicOff, Volume2, Send, MessageCircleQuestion, ExternalLink } from 'lucide-react';
+import { Mic, MicOff, Volume2, VolumeX, Send, MessageCircleQuestion, ExternalLink } from 'lucide-react';
 import { apiRequest } from '../api/client';
 import { LanguageCode } from '../types';
 
@@ -9,7 +9,7 @@ interface Props {
 }
 
 const QUICK_QUESTIONS: Array<{ label: string; query: string }> = [
-  { label: 'Why was my pension stopped?', query: 'Why was my pension stopped?' },
+  { label: 'Why did I receive this notice?', query: 'Why was my notice or benefit stopped?' },
   { label: 'What documents should I carry?', query: 'What documents should I carry?' },
   { label: 'What is my last date?', query: 'What is my last date?' },
   { label: 'What should I do next?', query: 'What should I do next?' },
@@ -29,6 +29,12 @@ export function speakText(text: string, lang: LanguageCode) {
   utter.lang = BCP47_MAP[lang] || 'en-IN';
   utter.rate = 0.92;
   window.speechSynthesis.speak(utter);
+}
+
+export function stopSpeaking() {
+  if ('speechSynthesis' in window) {
+    window.speechSynthesis.cancel();
+  }
 }
 
 export const VoiceAssistant: React.FC<Props> = ({ caseId, language }) => {
@@ -73,27 +79,32 @@ export const VoiceAssistant: React.FC<Props> = ({ caseId, language }) => {
       );
       return;
     }
-    const recognition = new SpeechRecognition();
-    recognition.lang = BCP47_MAP[language] || 'en-IN';
-    recognition.interimResults = false;
-    recognition.maxAlternatives = 1;
+    try {
+      const recognition = new SpeechRecognition();
+      recognition.lang = BCP47_MAP[language] || 'en-IN';
+      recognition.interimResults = false;
+      recognition.maxAlternatives = 1;
 
-    setListening(true);
-    setSpeechNotice(null);
-    recognition.onresult = (event: any) => {
-      const transcript = event.results[0][0].transcript;
-      setQuestion(transcript);
+      setListening(true);
+      setSpeechNotice(null);
+      recognition.onresult = (event: any) => {
+        const transcript = event.results[0][0].transcript;
+        setQuestion(transcript);
+        setListening(false);
+        askQuestion(transcript);
+      };
+      recognition.onerror = () => {
+        setListening(false);
+        setSpeechNotice(
+          'Microphone input could not be captured. You can type or tap a quick question.'
+        );
+      };
+      recognition.onend = () => setListening(false);
+      recognition.start();
+    } catch {
       setListening(false);
-      askQuestion(transcript);
-    };
-    recognition.onerror = () => {
-      setListening(false);
-      setSpeechNotice(
-        'Microphone input could not be captured. You can type or tap a quick question.'
-      );
-    };
-    recognition.onend = () => setListening(false);
-    recognition.start();
+      setSpeechNotice('Could not start voice recognition here. Please type your question below.');
+    }
   };
 
   return (
@@ -174,14 +185,26 @@ export const VoiceAssistant: React.FC<Props> = ({ caseId, language }) => {
         <div className="mt-4 rounded-xl border border-indiaGreen-600/20 bg-indiaGreen-50 p-4 animate-fade-up">
           <div className="flex items-start justify-between gap-3">
             <p className="text-base font-medium leading-relaxed text-slate-900">{answer}</p>
-            <button
-              type="button"
-              onClick={() => speakText(answer, language)}
-              title="Listen again"
-              className="shrink-0 rounded-lg bg-white p-2 text-indiaGreen-700 shadow-sm hover:bg-slate-50"
-            >
-              <Volume2 className="h-5 w-5" />
-            </button>
+            <div className="flex shrink-0 items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => speakText(answer, language)}
+                title="Listen again"
+                aria-label="Listen again"
+                className="rounded-lg bg-white p-2 text-indiaGreen-700 shadow-sm hover:bg-slate-50"
+              >
+                <Volume2 className="h-5 w-5" />
+              </button>
+              <button
+                type="button"
+                onClick={stopSpeaking}
+                title="Stop audio"
+                aria-label="Stop audio"
+                className="rounded-lg bg-white p-2 text-slate-600 shadow-sm hover:bg-slate-50"
+              >
+                <VolumeX className="h-5 w-5" />
+              </button>
+            </div>
           </div>
           {citations.length > 0 && (
             <div className="mt-2 flex flex-wrap gap-2 border-t border-green-200 pt-2">

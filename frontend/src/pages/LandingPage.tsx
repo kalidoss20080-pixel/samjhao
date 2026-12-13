@@ -3,7 +3,6 @@ import { Link } from 'react-router-dom';
 import {
   FileText,
   Languages,
-  ShieldCheck,
   UserCheck,
   CheckCircle2,
   ArrowRight,
@@ -12,8 +11,13 @@ import {
   Clock,
   Lock,
 } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
+import { UI_STRINGS } from '../i18n/uiTranslations';
 
 export const LandingPage: React.FC = () => {
+  const { preferredLang } = useAuth();
+  const t = UI_STRINGS[preferredLang] || UI_STRINGS.en;
+
   return (
     <div className="space-y-16 pb-16">
       {/* Hero Section */}
@@ -29,16 +33,12 @@ export const LandingPage: React.FC = () => {
               <h1 className="text-4xl font-extrabold tracking-tight sm:text-5xl leading-tight">
                 SAMJHAO
                 <span className="mt-2 block text-2xl font-bold text-saffron-100 sm:text-3xl">
-                  Understand the Notice. Know What to Do.
+                  {t.tagline}
                 </span>
               </h1>
 
               <p className="max-w-2xl text-lg text-slate-200 leading-relaxed">
-                Millions of citizens miss pensions, scholarships, and welfare benefits because
-                government notices arrive in complex English and technical codes. SAMJHAO turns
-                any notice or SMS into simple, verified guidance in{' '}
-                <strong>Tamil, Hindi, Odia, and English</strong>—with official government citations
-                and human-in-the-loop safety.
+                {t.heroDesc}
               </p>
 
               <div className="flex flex-wrap gap-4 pt-2">
@@ -46,14 +46,14 @@ export const LandingPage: React.FC = () => {
                   to="/upload"
                   className="inline-flex items-center gap-2 rounded-xl bg-saffron-600 px-6 py-4 text-base font-bold text-white shadow-lg transition hover:bg-saffron-500"
                 >
-                  <span>Upload or Paste Notice Now</span>
+                  <span>{t.uploadCta}</span>
                   <ArrowRight className="h-5 w-5" />
                 </Link>
                 <Link
                   to="/citizen"
                   className="inline-flex items-center gap-2 rounded-xl border-2 border-white/30 bg-white/10 px-6 py-4 text-base font-bold text-white transition hover:bg-white/20"
                 >
-                  <span>Open Citizen Portal</span>
+                  <span>{t.portalCta}</span>
                 </Link>
                 <Link
                   to="/helper/login"

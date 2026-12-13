@@ -103,6 +103,29 @@ def process_notice_case(
         raise ValueError("Explicit citizen consent is required before processing notice data.")
 
     t0 = time.perf_counter()
+
+    # Step 1: Extract text first so corrupt/encrypted files fail fast without orphan records
+    if file_bytes and original_filename:
+        ext = Path(original_filename).suffix.lower() or ".png"
+        with tempfile.NamedTemporaryFile(suffix=ext, delete=False) as tmp_f:
+            tmp_f.write(file_bytes)
+            tmp_path = Path(tmp_f.name)
+        try:
+            if ext == ".pdf" or (file_mime_type and "pdf" in file_mime_type.lower()):
+                ocr_res = extract_text_from_pdf(tmp_path)
+            else:
+                ocr_res = extract_text_from_image(tmp_path)
+        finally:
+            if tmp_path.exists():
+                tmp_path.unlink()
+        extracted_text = ocr_res["text"]
+        ocr_conf = ocr_res["ocr_confidence"]
+        ocr_engine = ocr_res["engine"]
+    else:
+        extracted_text = (raw_text_input or "").strip()
+        ocr_conf = 0.96 if len(extracted_text) >= 35 else 0.55
+        ocr_engine = f"direct_text_{source_type}"
+
     case_id = generate_next_case_id(db)
     retention_days = get_retention_days(db)
     now = datetime.now(timezone.utc)
@@ -153,28 +176,6 @@ def process_notice_case(
         "Running image enhancement, OCR text extraction, entity detection, and FAISS official rule verification.",
     )
     db.commit()
-
-    # Step: Extract text
-    if file_bytes and original_filename:
-        ext = Path(original_filename).suffix.lower() or ".png"
-        with tempfile.NamedTemporaryFile(suffix=ext, delete=False) as tmp_f:
-            tmp_f.write(file_bytes)
-            tmp_path = Path(tmp_f.name)
-        try:
-            if ext == ".pdf" or (file_mime_type and "pdf" in file_mime_type.lower()):
-                ocr_res = extract_text_from_pdf(tmp_path)
-            else:
-                ocr_res = extract_text_from_image(tmp_path)
-        finally:
-            if tmp_path.exists():
-                tmp_path.unlink()
-        extracted_text = ocr_res["text"]
-        ocr_conf = ocr_res["ocr_confidence"]
-        ocr_engine = ocr_res["engine"]
-    else:
-        extracted_text = (raw_text_input or "").strip()
-        ocr_conf = 0.96 if len(extracted_text) >= 35 else 0.55
-        ocr_engine = f"direct_text_{source_type}"
 
     # Step: Analyze & RAG
     analysis = analyze_notice(

@@ -100,11 +100,20 @@ def require_roles(*allowed_roles: str):
 
 AADHAAR_REGEX = re.compile(r"\b(\d{4})[\s-]?(\d{4})[\s-]?(\d{4})\b")
 BANK_ACC_CONTEXT_REGEX = re.compile(
-    r"(?i)(a/c|acct|account|bank\s*no|acc\.?\s*no\.?)[:\s#-]*(\d{6,18})"
+    r"(?i)(a/c|acct|account|bank\s*no|acc\.?\s*no\.?)[:\s#-]*(\d[\d\s-]{5,20}\d)"
 )
 LONG_DIGIT_REGEX = re.compile(r"\b\d{9,18}\b")
 PAN_REGEX = re.compile(r"\b([A-Z]{5})(\d{4})([A-Z])\b")
 PHONE_REGEX = re.compile(r"(?<!\d)(\+91[\s-]?)?([6-9]\d{9})(?!\d)")
+
+
+def sanitize_header_filename(name: Optional[str], fallback: str = "document") -> str:
+    """Sanitizes filenames for Content-Disposition headers to prevent header injection."""
+    if not name:
+        return fallback
+    base = os.path.basename(name).replace('"', "").replace("\r", "").replace("\n", "")
+    clean = re.sub(r"[^A-Za-z0-9._ -]", "_", base).strip()
+    return clean[:100] or fallback
 
 
 def mask_phone(phone: Optional[str]) -> Optional[str]:
@@ -129,7 +138,7 @@ def mask_sensitive_text(text: str) -> tuple[str, dict]:
 
     def _mask_bank_context(match: re.Match) -> str:
         counts["bank_masked"] += 1
-        digits = match.group(2)
+        digits = re.sub(r"\D", "", match.group(2))
         tail = digits[-4:] if len(digits) >= 4 else digits
         return f"{match.group(1)}: XXXXXX{tail}"
 
