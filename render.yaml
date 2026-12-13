@@ -22,23 +22,15 @@ services:
       - key: FILE_RETENTION_DAYS
         value: "7"
       - key: CORS_ORIGINS
-        sync: false
+        value: https://samjhao-web.vercel.app
       - key: CLOUD_STORAGE_PROVIDER
-        value: s3
-      - key: S3_BUCKET_NAME
-        sync: false
-      - key: S3_ENDPOINT_URL
-        sync: false
-      - key: S3_ACCESS_KEY_ID
-        sync: false
-      - key: S3_SECRET_ACCESS_KEY
-        sync: false
+        value: local
       - key: INITIAL_ADMIN_USERNAME
         sync: false
       - key: INITIAL_ADMIN_PASSWORD
         sync: false
       - key: INITIAL_ADMIN_EMAIL
-        sync: false
+        value: admin@samjhao.local
 
 databases:
   - name: samjhao-postgres
