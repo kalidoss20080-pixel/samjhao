@@ -112,9 +112,9 @@ def process_notice_case(
             tmp_path = Path(tmp_f.name)
         try:
             if ext == ".pdf" or (file_mime_type and "pdf" in file_mime_type.lower()):
-                ocr_res = extract_text_from_pdf(tmp_path)
+                ocr_res = extract_text_from_pdf(tmp_path, preferred_language=preferred_language)
             else:
-                ocr_res = extract_text_from_image(tmp_path)
+                ocr_res = extract_text_from_image(tmp_path, preferred_language=preferred_language)
         finally:
             if tmp_path.exists():
                 tmp_path.unlink()

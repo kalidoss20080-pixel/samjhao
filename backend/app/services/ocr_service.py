@@ -15,8 +15,16 @@ from pypdf import PdfReader
 from app.config import settings
 
 logger = logging.getLogger("samjhao.ocr")
+if settings.ocr_engine == "tesseract":
+    os.environ.setdefault("OMP_THREAD_LIMIT", "1")
 _EASYOCR_READER = None
-_TESSERACT_LANGS: str | None = None
+_TESSERACT_AVAILABLE_LANGS: set[str] | None = None
+
+REGIONAL_TESS_MAP = {
+    "ta": "tam",
+    "hi": "hin",
+    "or": "ori",
+}
 
 
 def _is_readable_text(text: str) -> bool:
@@ -25,11 +33,14 @@ def _is_readable_text(text: str) -> bool:
     return len(cleaned) >= 15
 
 
-def _get_tesseract_lang() -> str:
-    global _TESSERACT_LANGS
-    if _TESSERACT_LANGS is not None:
-        return _TESSERACT_LANGS
-    desired = ["eng", "tam", "hin", "ori"]
+def _readable_char_count(text: str) -> int:
+    return len(re.findall(r"[A-Za-z0-9\u0900-\u097F\u0B00-\u0B7F\u0B80-\u0BFF]", text or ""))
+
+
+def _get_available_tesseract_langs() -> set[str]:
+    global _TESSERACT_AVAILABLE_LANGS
+    if _TESSERACT_AVAILABLE_LANGS is not None:
+        return _TESSERACT_AVAILABLE_LANGS
     try:
         proc = subprocess.run(
             ["tesseract", "--list-langs"],
@@ -37,12 +48,12 @@ def _get_tesseract_lang() -> str:
             text=True,
             timeout=5,
         )
-        available = {ln.strip() for ln in (proc.stdout + "\n" + proc.stderr).splitlines() if ln.strip()}
-        chosen = [lang for lang in desired if lang in available]
-        _TESSERACT_LANGS = "+".join(chosen) if chosen else "eng"
+        _TESSERACT_AVAILABLE_LANGS = {
+            ln.strip() for ln in (proc.stdout + "\n" + proc.stderr).splitlines() if ln.strip()
+        }
     except Exception:
-        _TESSERACT_LANGS = "eng"
-    return _TESSERACT_LANGS
+        _TESSERACT_AVAILABLE_LANGS = {"eng"}
+    return _TESSERACT_AVAILABLE_LANGS
 
 
 def _get_easyocr_reader():
@@ -72,6 +83,10 @@ def preprocess_image_for_ocr(image_path: Path) -> Tuple[np.ndarray, list[str]]:
         scale = 1200.0 / max(h, w)
         img = cv2.resize(img, None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC)
         steps.append("upscaled_for_readability")
+    elif max(h, w) > 1600:
+        scale = 1600.0 / max(h, w)
+        img = cv2.resize(img, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
+        steps.append("downscaled_for_memory_safety")
 
     gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
     steps.append("grayscale_conversion")
@@ -86,43 +101,67 @@ def preprocess_image_for_ocr(image_path: Path) -> Tuple[np.ndarray, list[str]]:
     return enhanced, steps
 
 
-def _run_tesseract(preprocessed: np.ndarray, steps: list[str], lap_var: float, blur_warning: bool) -> dict:
+def _tess_single_pass(temp_out: str, tess_lang: str) -> tuple[str, float]:
+    try:
+        import pytesseract
+
+        data = pytesseract.image_to_data(
+            temp_out, lang=tess_lang, config="--oem 3 --psm 6", output_type=pytesseract.Output.DICT
+        )
+        words = []
+        confs = []
+        for txt, conf in zip(data.get("text", []), data.get("conf", [])):
+            clean = (txt or "").strip()
+            try:
+                c_val = float(conf)
+            except Exception:
+                c_val = -1.0
+            if clean:
+                words.append(clean)
+                if c_val >= 0:
+                    confs.append(c_val / 100.0)
+        extracted_text = " ".join(words)
+        avg_conf = (sum(confs) / len(confs)) if confs else (0.72 if len(extracted_text) > 30 else 0.35)
+        return extracted_text, avg_conf
+    except Exception:
+        proc = subprocess.run(
+            ["tesseract", temp_out, "stdout", "-l", tess_lang, "--oem", "3", "--psm", "6"],
+            capture_output=True,
+            text=True,
+            timeout=25,
+            env={**os.environ, "OMP_THREAD_LIMIT": "1"},
+        )
+        extracted_text = proc.stdout.strip()
+        avg_conf = 0.74 if len(extracted_text) > 30 else 0.35
+        return extracted_text, avg_conf
+
+
+def _run_tesseract(
+    preprocessed: np.ndarray,
+    steps: list[str],
+    lap_var: float,
+    blur_warning: bool,
+    preferred_language: str = "en",
+) -> dict:
     if not shutil.which("tesseract"):
         raise RuntimeError("Tesseract binary not found on PATH.")
     with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as tmp:
         temp_out = tmp.name
     cv2.imwrite(temp_out, preprocessed)
-    tess_lang = _get_tesseract_lang()
     try:
-        try:
-            import pytesseract
+        # Run single lightweight "eng" model first to prevent 512MB OOM on low-RAM hosts
+        used_lang = "eng"
+        extracted_text, avg_conf = _tess_single_pass(temp_out, "eng")
 
-            data = pytesseract.image_to_data(
-                temp_out, lang=tess_lang, config="--oem 3 --psm 6", output_type=pytesseract.Output.DICT
-            )
-            words = []
-            confs = []
-            for txt, conf in zip(data.get("text", []), data.get("conf", [])):
-                clean = (txt or "").strip()
-                try:
-                    c_val = float(conf)
-                except Exception:
-                    c_val = -1.0
-                if clean:
-                    words.append(clean)
-                    if c_val >= 0:
-                        confs.append(c_val / 100.0)
-            extracted_text = " ".join(words)
-            avg_conf = (sum(confs) / len(confs)) if confs else (0.72 if len(extracted_text) > 30 else 0.35)
-        except Exception:
-            proc = subprocess.run(
-                ["tesseract", temp_out, "stdout", "-l", tess_lang, "--oem", "3", "--psm", "6"],
-                capture_output=True,
-                text=True,
-                timeout=30,
-            )
-            extracted_text = proc.stdout.strip()
-            avg_conf = 0.74 if len(extracted_text) > 30 else 0.35
+        # Only run a single regional model pass if English OCR yielded insufficient text
+        regional_code = REGIONAL_TESS_MAP.get((preferred_language or "").lower())
+        if _readable_char_count(extracted_text) < 40 and regional_code:
+            avail = _get_available_tesseract_langs()
+            if regional_code in avail:
+                reg_text, reg_conf = _tess_single_pass(temp_out, regional_code)
+                if _readable_char_count(reg_text) > _readable_char_count(extracted_text):
+                    extracted_text, avg_conf = reg_text, reg_conf
+                    used_lang = regional_code
 
         readable = _is_readable_text(extracted_text)
         if not readable:
@@ -135,7 +174,7 @@ def _run_tesseract(preprocessed: np.ndarray, steps: list[str], lap_var: float, b
         return {
             "text": extracted_text,
             "ocr_confidence": round(min(max(avg_conf, 0.0), 0.99), 3),
-            "engine": f"tesseract+opencv ({tess_lang})",
+            "engine": f"tesseract+opencv ({used_lang})",
             "preprocessing_steps": steps,
             "blur_score": round(lap_var, 2),
             "low_quality_warning": (not readable) or avg_conf < settings.ocr_confidence_threshold or blur_warning,
@@ -147,7 +186,13 @@ def _run_tesseract(preprocessed: np.ndarray, steps: list[str], lap_var: float, b
             os.remove(temp_out)
 
 
-def _run_easyocr(preprocessed: np.ndarray, steps: list[str], lap_var: float, blur_warning: bool) -> dict:
+def _run_easyocr(
+    preprocessed: np.ndarray,
+    steps: list[str],
+    lap_var: float,
+    blur_warning: bool,
+    preferred_language: str = "en",
+) -> dict:
     reader = _get_easyocr_reader()
     results = reader.readtext(preprocessed, detail=1, paragraph=False)
     if not results:
@@ -192,7 +237,7 @@ def _run_easyocr(preprocessed: np.ndarray, steps: list[str], lap_var: float, blu
     }
 
 
-def extract_text_from_image(image_path: Path) -> dict:
+def extract_text_from_image(image_path: Path, preferred_language: str = "en") -> dict:
     """Runs OpenCV preprocessing + configured OCR engine (Tesseract or EasyOCR) with cross-fallback."""
     preprocessed, steps = preprocess_image_for_ocr(image_path)
     lap_var = float(cv2.Laplacian(preprocessed, cv2.CV_64F).var())
@@ -204,14 +249,14 @@ def extract_text_from_image(image_path: Path) -> dict:
     last_exc = None
     for runner in runners:
         try:
-            return runner(preprocessed, steps, lap_var, blur_warning)
+            return runner(preprocessed, steps, lap_var, blur_warning, preferred_language)
         except Exception as exc:
             last_exc = exc
             continue
     raise RuntimeError(f"OCR processing failed across configured engines: {last_exc}")
 
 
-def extract_text_from_pdf(pdf_path: Path) -> dict:
+def extract_text_from_pdf(pdf_path: Path, preferred_language: str = "en") -> dict:
     """Extracts text from multi-page PDF using pypdf, with embedded image OCR fallback."""
     try:
         reader = PdfReader(str(pdf_path))
@@ -253,7 +298,7 @@ def extract_text_from_pdf(pdf_path: Path) -> dict:
                 with open(tmp_img, "wb") as f:
                     f.write(img_file.data)
                 try:
-                    res = extract_text_from_image(tmp_img)
+                    res = extract_text_from_image(tmp_img, preferred_language=preferred_language)
                     if res["text"]:
                         extracted_images_text.append(res)
                 finally:
